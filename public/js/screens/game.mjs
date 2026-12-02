@@ -10,6 +10,11 @@ export function mountGame(root, view) {
   const net = store.net;
   const g = { view, pending: null, floaters: [], anim: new Map(), introSeen: false, confirmSent: false, autoplay: false, modeInited: false, policy: createPolicy(), sfx: true, lastSnapSeq: 0, speed: 1, logFilter: 'all', cardSent: false, panelTab: 'log', unitFilter: null, rosterMarked: false, eventTreeOpen: null };
   let raf = null, canvas, ctx, wrap, autoTicker = null;
+  let disposed = false;
+  const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedMotion = motionQuery.matches;
+  const onMotionChange = (event) => { reducedMotion = event.matches; };
+  motionQuery.addEventListener('change', onMotionChange);
   // ART-3-A1：测试钩子用「冻结时间」。默认 null = 实时（**不改产品行为**）；仅当探针显式调用
   // __e2e.setFixedTime(ms) 时才生效——用于「同 seed + 冻结时间 + 收敛 ⇒ 逐像素一致」取证。
   let fixedTime = null;
@@ -264,7 +269,7 @@ export function mountGame(root, view) {
     side.appendChild(cluePanel);
 
     // 回合提示 + 动作
-    const actPanel = el('div', 'panel side-panel');
+    const actPanel = el('div', 'panel side-panel action-panel');
     actPanel.appendChild(el('h4', '', '⚡ 行动'));
     const myTurn = gv.turn && gv.turn.playerId === store.pid && gv.state === 'playing' && !gv.win;
     if (myTurn && gv.turn) {
@@ -601,7 +606,7 @@ export function mountGame(root, view) {
     resizeObserver = new ResizeObserver(() => resize());
     resizeObserver.observe(wrap);
   }
-  requestAnimationFrame(() => resize()); // 布局完全结算后再校准一次
+  const resizeRaf = requestAnimationFrame(() => { if (!disposed) resize(); });
 
   function cameraPos() {
     const gv = g.view?.game;
@@ -780,7 +785,7 @@ export function mountGame(root, view) {
       ctx.font = 'bold 13px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = f.color;
-      ctx.fillText(f.text, (f.x - cam.x) * TILE * SCALE + TILE * SCALE / 2, (f.y - cam.y) * TILE * SCALE - 8 - age * 16);
+      ctx.fillText(f.text, (f.x - cam.x) * TILE * SCALE + TILE * SCALE / 2, (f.y - cam.y) * TILE * SCALE - 8 - (reducedMotion ? 0 : age * 16));
       ctx.globalAlpha = 1;
     }
     if (g.hover && gv) {
@@ -792,8 +797,10 @@ export function mountGame(root, view) {
   }
 
   function draw(ts) {
+    if (disposed) return;
     // ART-3-A1：冻结时间钩子——fixedTime 非 null 时以之替代 rAF 时间戳（默认 null ⇒ 实时不变）
     const t = fixedTime !== null ? fixedTime : ts;
+    const sceneTime = reducedMotion ? 0 : t;
     const gv = g.view?.game;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0d0a14';
@@ -808,8 +815,8 @@ export function mountGame(root, view) {
     const theme = gv.map.theme || null; // 剧情主题色板（AI生成/离线主题）
     for (let y = oy; y < oy + vh; y++) {
       for (let x = ox; x < ox + vw; x++) {
-        if (x < 0 || y < 0 || x >= gv.map.w || y >= gv.map.h) { drawTile(ctx, '#', x, y, t, theme); continue; }
-        drawTile(ctx, gv.map.tiles[y][x], x, y, t, theme);
+        if (x < 0 || y < 0 || x >= gv.map.w || y >= gv.map.h) { drawTile(ctx, '#', x, y, sceneTime, theme); continue; }
+        drawTile(ctx, gv.map.tiles[y][x], x, y, sceneTime, theme);
       }
     }
     // 宝箱/道具/出口覆盖
@@ -848,7 +855,7 @@ export function mountGame(root, view) {
       //   · anim.x/y 停在真实格子的 30% 处永不归位（相机跟随 anim ⇒ 相机永久偏移）
       //   · anim.moving 卡死为 true ⇒ frame 每帧自增 ⇒ bob 每帧交替 ⇒ 精灵持续抖动
       const dx = e.x - anim.x, dy = e.y - anim.y;
-      if (Math.abs(dx) > 0.06 || Math.abs(dy) > 0.06) {
+      if (!reducedMotion && (Math.abs(dx) > 0.06 || Math.abs(dy) > 0.06)) {
         anim.moving = true;
         anim.x += dx * .3; anim.y += dy * .3;
         anim.dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
@@ -874,7 +881,7 @@ export function mountGame(root, view) {
       ctx.fillStyle = 'rgba(0,0,0,.3)';
       ctx.fillRect(px + 3, py + 16, 10, 2);
       if (e.downed) { ctx.globalAlpha = .55; }
-      drawSprite(ctx, kind, defKey, palette, px, py, { dir: anim.dir || 'down', frame: anim.frame, cls, race, bob: true, look: lookOf });
+      drawSprite(ctx, kind, defKey, palette, px, py, { dir: anim.dir || 'down', frame: anim.frame, cls, race, bob: !reducedMotion, look: lookOf });
       ctx.globalAlpha = 1;
       // F-26：统一名称牌——所有实体（玩家/怪物/NPC）头顶展示名称+血条+蓝条。
       // ART-3-A1 §6.4：**不再就地绘制**，只收集坐标入 hudQueue，由 drawHud() 在光照/暗角层之上
@@ -897,7 +904,7 @@ export function mountGame(root, view) {
     // ART-3-A1 §6.3 绘制管线：②world（上方已绘）→ ③光照 multiply → ⑤暗角 → ④HUD
     // 关键：名称牌/血条/浮字/悬停都在 drawHud()（屏幕空间、位于光照层之上）⇒ 不被压暗（§1.2/§6.4）
     g.floaters = g.floaters.filter(f => t - f.t0 < 1200);
-    if (lightMode !== 'off') drawLighting(cam, gv, t);
+    if (lightMode !== 'off') drawLighting(cam, gv, sceneTime);
     if (vignetteOn && lightMode !== 'off') drawVignette();
     drawHud(hudQueue, cam, t, gv);
     raf = requestAnimationFrame(draw);
@@ -916,24 +923,25 @@ export function mountGame(root, view) {
   canvas.addEventListener('contextmenu', (ev) => { ev.preventDefault(); clearPending(); });
   // S3-1：触摸操作（手机/平板）——tap=点击，长按=取消选择，拖动=预览格子
   canvas.addEventListener('touchstart', (ev) => {
-    if (ev.touches.length !== 1) return;
+    if (ev.touches.length !== 1) { g._touch = null; return; }
     const t = ev.touches[0];
     g.hover = toTile({ clientX: t.clientX, clientY: t.clientY });
     g._touch = { x: t.clientX, y: t.clientY, at: Date.now(), moved: false };
   }, { passive: true });
   canvas.addEventListener('touchmove', (ev) => {
-    if (ev.touches.length !== 1) return;
+    if (ev.touches.length !== 1) { g._touch = null; return; }
     const t = ev.touches[0];
     g.hover = toTile({ clientX: t.clientX, clientY: t.clientY });
     if (g._touch && (Math.abs(t.clientX - g._touch.x) > 12 || Math.abs(t.clientY - g._touch.y) > 12)) g._touch.moved = true;
   }, { passive: true });
+  canvas.addEventListener('touchcancel', () => { g._touch = null; }, { passive: true });
   canvas.addEventListener('touchend', (ev) => {
     const st = g._touch; g._touch = null;
     if (!st) return;
     if (st.moved) return; // 拖动=查看地图，不触发动作
     const t = ev.changedTouches && ev.changedTouches[0];
     if (!t) return;
-    ev.preventDefault(); // 阻止合成 click/双击缩放
+    ev.preventDefault(); // Only a single completed tap suppresses its duplicate synthetic click.
     if (Date.now() - st.at > 650) { clearPending(); return; } // 长按=取消当前选择
     handleTap(t.clientX, t.clientY);
   }, { passive: false });
@@ -1021,10 +1029,12 @@ export function mountGame(root, view) {
     net.send('game:move', { x: tile.x, y: tile.y });
   }
   // R-15: 快捷键——空格=暂停/继续（房主）、小键盘←/→=减速/加速（房主）；非房主空格=结束回合（手动模式）
-  document.addEventListener('keydown', (ev) => {
+  function onKeyDown(ev) {
+    if (disposed || ev.defaultPrevented || ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    // Native controls and dialogs own their keyboard input; one Enter/Space must not also send a game action.
+    if (ev.target?.closest?.('input, textarea, select, button, a, summary, [contenteditable="true"], [role="button"], [role="dialog"]')) return;
+    if (document.querySelector('.dialog-overlay, .overlay-screen')) return;
     if (ev.key === 'Escape') { clearPending(); return; }
-    const tag = ev.target?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return; // 输入框内不拦截
     const gv = g.view?.game;
     // 手动模式：回车推进敌方回合
     if (ev.key === 'Enter' && gv?.turn?.kind === 'monster' && (gv.mode || g.view?.room?.mode) === 'manual') {
@@ -1054,7 +1064,8 @@ export function mountGame(root, view) {
       restartTicker();
       toast('⚡ 战斗速度 ' + ns + 'x');
     }
-  });
+  }
+  document.addEventListener('keydown', onKeyDown);
 
   function manhattan(a, b) { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }
   function losClear(gv, a, b) {
@@ -1097,6 +1108,7 @@ export function mountGame(root, view) {
   }
 
   function update(view) {
+    if (disposed) return;
     const prev = g.view;
     g.view = view;
     const gv = view.game;
@@ -1156,7 +1168,9 @@ export function mountGame(root, view) {
   // F-30：营地场景篝火动画（营地期间定时重绘覆盖层）
   const campTicker = setInterval(() => {
     const gv2 = g.view?.game;
-    if (gv2?.camp?.active && gv2.state === 'playing' && !gv2.win) renderOverlays(g.view);
+    // Animate only the canvas. Rebuilding the overlay every 500ms stole keyboard focus.
+    const campCanvas = document.querySelector('.camp-scene canvas');
+    if (!reducedMotion && campCanvas && gv2?.camp?.active && gv2.state === 'playing' && !gv2.win) drawCampScene(campCanvas, gv2);
   }, 500);
   function dispatchPolicyAction(a) {
     const gv = g.view?.game;
@@ -1441,7 +1455,7 @@ export function mountGame(root, view) {
       c2.fillStyle = k % 2 ? '#6a4a2e' : '#5d4328';
       c2.fillRect(fx - 26 + k * 9, fy + 14, 8, 4);
     }
-    const tt = fixedTime !== null ? fixedTime : performance.now();
+    const tt = reducedMotion ? 0 : (fixedTime !== null ? fixedTime : performance.now());
     const flick = Math.sin(tt / 400) * 3 + Math.sin(tt / 240) * 2;
     c2.fillStyle = '#e07030';
     c2.fillRect(fx - 9, fy - 22 + Math.floor(flick), 18, 22);
@@ -1597,6 +1611,8 @@ export function mountGame(root, view) {
 
   renderSide();
   renderOverlays(view);
+  // A long character form may leave the document scrolled; start the game at its heading.
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   // R1-23：挂载即按初始快照初始化模式（不再等"下一个服务端事件"）——
   // 覆盖"断线重连直接进冒险"的路径，使自动/手动标识与驱动在首帧即正确。
   initModeOnce(view);
@@ -1619,6 +1635,16 @@ export function mountGame(root, view) {
       saveAdventureCard(e);
       renderOverlays(g.view);
     },
-    unmount() { cancelAnimationFrame(raf); clearInterval(autoTicker); clearInterval(clockTimer); clearInterval(campTicker); window.removeEventListener('resize', resize); if (resizeObserver) resizeObserver.disconnect(); window.__e2e = null; },
+    unmount() {
+      if (disposed) return;
+      disposed = true;
+      cancelAnimationFrame(raf); cancelAnimationFrame(resizeRaf);
+      clearInterval(autoTicker); clearInterval(clockTimer); clearInterval(campTicker);
+      document.removeEventListener('keydown', onKeyDown);
+      motionQuery.removeEventListener('change', onMotionChange);
+      window.removeEventListener('resize', resize);
+      if (resizeObserver) resizeObserver.disconnect();
+      window.__e2e = null;
+    },
   };
 }

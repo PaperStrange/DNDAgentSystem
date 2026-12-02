@@ -80,3 +80,16 @@ tools/mermaid-validate/
 
 # for release use
 .toolchain
+# Durable runtime and legacy archives contain private account/campaign data.
+data/*.sqlite*
+data/server.lock
+data/legacy-archive/
+data/backups/
+data/characters.json
+data/config.json
+
+# Keep the reconstruction plan and operations documentation reviewable.
+!docs/plans/
+!docs/plans/**
+!docs/reconstruction/
+!docs/reconstruction/**

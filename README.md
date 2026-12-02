@@ -1,6 +1,6 @@
 # 🎲 骰与篝火 · AI DM 像素跑团（DNDAgentSystem）
 
-> 📌 **新会话/新开发者请先读 [docs/llm_session/SESSION_SUMMARY.md](docs/llm_session/SESSION_SUMMARY.md)**——完整的项目状态、架构速查、踩坑记录与验证基线都在里面；本次开发的完整过程（目标/任务/进度/重大问题/解决经验）见 [docs/llm_session/DEVELOPMENT_LOG.md](docs/llm_session/DEVELOPMENT_LOG.md)。
+> Reconstruction is underway: [plan](docs/plans/reconstruction-plan.md), [implementation status](docs/reconstruction/implementation-status.md), and [durable-server operations](docs/reconstruction/operations.md). This branch delivers immediate repairs and a SQLite/protocol foundation; the SRD 5.2.1 rules, original bilingual campaign, art production and paid pilot remain roadmap work. Browser server requires **Node 22.13+**. Native packages are not yet verified with the new runtime.
 
 一款由 **AI DM 主持**的 DND 5E 像素风 WEB 联机跑团游戏。
 最多 **5 名玩家**开房联机，从 **12 位性格迥异的 AI DM** 中选择主持人，
@@ -31,7 +31,7 @@
 ## 🚀 启动
 
 ```bash
-npm install          # 依赖（ws, pdfjs-dist）
+npm ci               # 锁定依赖（Node 22.13+）
 node tools/extract-pdf.mjs   # （可选）提取两本规则书文本供AI DM检索
 npm start            # 默认 http://localhost:3000
 ```

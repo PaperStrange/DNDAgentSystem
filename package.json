@@ -22,11 +22,13 @@
     "cap:ios": "cd release && cap sync ios",
     "android:apk": "node tools/build-android.mjs",
     "setup-hooks": "git config core.hooksPath .githooks && chmod +x .githooks/pre-commit",
-    "postinstall": "npm run setup-hooks"
+    "postinstall": "npm run setup-hooks",
+    "test:browser": "node tools/reconstruction-ui-smoke.mjs",
+    "validate:content": "node tools/validate-map.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "^4.10.38",
-    "ws": "^8.18.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@capacitor/android": "^6.2.2",
@@ -39,5 +41,8 @@
   },
   "allowScripts": {
     "electron@33.4.11": true
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

@@ -1,311 +1,276 @@
-// 服务入口：静态文件 + WebSocket + 玩家注册表
+// Authoritative single-server host: validated commands, durable commits, private views.
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { mkdirSync } from 'node:fs';
 import { join, extname, dirname, resolve, sep } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { config } from './config.mjs';
+import { dataRoot } from './paths.mjs';
 import { setSeed, uid } from './util.mjs';
-import { Rooms, MAX_PLAYERS } from './game/rooms.mjs';
+import { Rooms } from './game/rooms.mjs';
 import { registerAccount, verifyAccount } from './accounts.mjs';
-import { listByAccount, importEntry } from './characters.mjs'; // R1-33：服务端角色权威
+import { AuthLimiter } from './auth-limiter.mjs';
+import { listByAccount, importEntry } from './characters.mjs';
+import { storage } from './storage.mjs';
+import { DurableRuntime, acquireServerLock } from './runtime.mjs';
+import { PROTOCOL_VERSION, validateCommand, commandFingerprint } from './protocol.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pub = resolve(root, 'public');
-if (config.seed !== null && config.seed !== undefined) { setSeed(config.seed); console.log('[init] 随机种子:', config.seed); }
-
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8' };
-
+mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
+const releaseLock = acquireServerLock();
+process.once('exit', releaseLock);
+if (config.seed !== null && config.seed !== undefined) setSeed(config.seed);
 const rooms = new Rooms();
-const players = new Map(); // pid -> {pid, name, ws, roomCode, online, token, account, ip}
-const accountSessions = new Map(); // account -> token（单点登录：同一账号同时只有一条有效会话）
-const newToken = () => 'tk_' + randomBytes(18).toString('hex'); // 秘密重连令牌（绝不通过快照外发）
-// 安全：config 永不外发；令牌只经 s:hello 发送给持有者本人
-
-// R1-27 F1：房间处于这些阶段时，离线玩家 >60s 自动移出（放行「准备 / 结算 / 确认门」）。
-// ⚠️ 单一真源：ws.on('close') 里「是否装配 60s 计时器」与「到点是否仍应移出」**必须用同一判定**——
-// 两处各写一份清单会出现「外层加了某阶段、内层漏加」⇒ 计时器空转、离线者永不移出（R1-27 F1 缺陷根因）。
-const OFFLINE_REMOVABLE_PHASES = new Set(['prepare', 'ended', 'confirm']);
-// R1-27 F1：离线自动移出阈值。默认 60s；回归用例（tests/r1-27/offline-remove.test.mjs）
-// 可用 DND_OFFLINE_REMOVE_MS 缩短，避免用例真等 60s（逻辑与生产完全一致，仅时长不同）。
-const OFFLINE_REMOVE_MS = Number(process.env.DND_OFFLINE_REMOVE_MS) > 0 ? Number(process.env.DND_OFFLINE_REMOVE_MS) : 60e3;
-
-rooms.bindRegistry(
-  (pid) => players.get(pid)?.name || pid,
-  (pid) => players.get(pid)?.online ?? true,
-  broadcastRoom,
-  uniqueIpCount, // F-19：大厅在线人数卡片=同一局域网Unique IP数
-  (pid) => players.get(pid) || null,           // R1-31：按 pid 取 player（kickRoom 清 roomCode 用）
-  (pid) => players.get(pid)?.account || null   // R1-33 Part 2：账号权威（rooms 据此调用 characters.authorize/settle）
-);
-
-function uniqueIpCount() {
-  const ips = new Set();
+const players = new Map();
+const accountSessions = new Map();
+const authLimiter = new AuthLimiter();
+const newToken = () => 'tk_' + randomBytes(18).toString('hex');
+const runtime = new DurableRuntime(rooms, players, accountSessions, { onFailure(error) {
+  console.error('[storage] Durable commit failed; stopping to preserve the last committed save:', error.message);
   for (const p of players.values()) {
-    if (!p.online) continue;
-    const ip = p.ip || '';
-    if (ip) ips.add(ip);
+    try { p.ws?.send(JSON.stringify({ t: 's:error', code: 'STORAGE_UNAVAILABLE', msg: '保存失败，服务已暂停。请稍后重新连接。' })); } catch {}
+    try { p.ws?.close(1011, 'storage-unavailable'); } catch {}
   }
-  return ips.size;
+  setTimeout(() => process.exit(1), 20);
+} });
+rooms.bindRegistry(pid => players.get(pid)?.name || pid, pid => !!players.get(pid)?.online,
+  broadcastRoom, uniqueIpCount, pid => players.get(pid) || null, pid => players.get(pid)?.account || null);
+runtime.restore();
+
+function uniqueIpCount() { return new Set([...players.values()].filter(p => p.online).map(p => p.ip).filter(Boolean)).size; }
+function rawSend(player, obj) {
+  if (player?.ws?.readyState === 1) {
+    try { player.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, ...obj })); }
+    catch { /* Connection can close after the readiness check; retry is idempotent. */ }
+  }
 }
-// F-19：大厅快照定时刷新（在线人数/房间列表实时可见）
+function send(pid, obj) { runtime.emit(() => rawSend(players.get(pid), obj)); }
+function stateFor(player) { return { t: 's:state', stateVersion: runtime.version, view: rooms.snapshotFor(player) }; }
 function broadcastLobby() {
-  for (const p of players.values()) {
-    if (p.roomCode || !p.ws || p.ws.readyState !== 1) continue;
-    try { p.ws.send(JSON.stringify({ t: 's:state', view: rooms.snapshotFor(p) })); } catch (e) {}
-  }
-}
-setInterval(broadcastLobby, 5000);
-
-function send(pid, obj) {
-  const p = players.get(pid);
-  if (p && p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(obj));
+  if (runtime.failed) return;
+  for (const p of players.values()) if (!p.roomCode && p.online) send(p.pid, stateFor(p));
 }
 function broadcastRoom(room) {
-  if (!room) return;
-  for (const pid of room.members) {
-    const p = players.get(pid);
-    if (!p || p.ws?.readyState !== 1) continue;
-    p.ws.send(JSON.stringify({ t: 's:state', view: rooms.snapshotFor(p) }));
-  }
+  if (!room || runtime.failed) return;
+  if (!runtime.active) runtime.checkpoint();
+  runtime.emit(() => {
+    if (rooms.rooms.get(room.code) !== room) return;
+    for (const pid of room.members) { const p = players.get(pid); if (p) rawSend(p, stateFor(p)); }
+  });
 }
-function sendErr(pid, msg) { send(pid, { t: 's:error', msg }); }
-
-function handleMsg(player, raw) {
-  let msg;
-  try { msg = JSON.parse(raw); } catch { return; }
-  if (process.env.DND_DEBUG) console.log('[msg]', player.pid.slice(-4), msg.t, msg.targetEid ? 'target=' + msg.targetEid.slice(-4) : '');
-  if (msg.t === 'ping') return send(player.pid, { t: 'pong' });
-  // R1-33：名册迁移（账号级，不依赖房间）—— 本地名册条目一次性并入服务端角色库。
-  // 幂等（importKeys），失败逐条回错误且**不落盘、不删本地**。
-  if (msg.t === 'roster:import') {
-    const account = player.account;
-    if (!account) { sendErr(player.pid, '请先登录账号'); return; }
-    const entries = Array.isArray(msg.entries) ? msg.entries.slice(0, 60) : [];
-    const map = {}; const errors = [];
-    for (const e of entries) {
-      const rosterId = String((e && e.rosterId) || '');
-      const r = importEntry(account, rosterId, (e && e.sheet) || {});
-      if (r && r.err) errors.push({ rosterId, reason: r.err });
-      else if (r && r.characterId) map[rosterId] = r.characterId;
-    }
-    send(player.pid, { t: 's:roster-import', map, errors });
+function sendState(player) { runtime.emit(() => rawSend(player, stateFor(player))); }
+function errorTo(player, msg, code, extra = {}) { send(player.pid, { t: 's:error', msg, code, ...extra }); }
+function hello(player) {
+  send(player.pid, { t: 's:hello', pid: player.pid, name: player.name, roomCode: player.roomCode,
+    token: player.token, account: player.account || null, characters: listByAccount(player.account) });
+  sendState(player);
+}
+function replyResult(player, msg, res) {
+  if (res?.err || res?.ok === false) {
+    errorTo(player, res.err || res.msg || '操作未完成', 'COMMAND_REJECTED', { requestId: msg.requestId });
     return;
   }
-  Promise.resolve(rooms.dispatch(player, msg)).then((res) => {
-    if (!res) return;
-    if (process.env.DND_DEBUG && (msg.t === 'game:move' || msg.t === 'game:cast' || msg.t === 'game:attack')) {
-      console.log('[disp]', player.pid.slice(-4), msg.t, 'err=' + (res.err || ''), 'ok=' + !!res.ok);
-    }
-    if (res.err) {
-      sendErr(player.pid, res.err);
-      return;
-    }
-    // R-22: 手动模式下把操作失败原因反馈给玩家（自动模式静默，避免节拍器刷屏）
-    if (res && res.ok === false && res.msg) {
-      const r2 = rooms.roomOf(player);
-      if (r2 && r2.phase === 'playing' && r2.mode === 'manual') sendErr(player.pid, res.msg);
-      return;
-    }
-    // R-9: 冒险评价结果单独回传给请求者
-    if (msg.t === 'game:eval' && res && res.ok) {
-      send(player.pid, { t: 's:eval', eval: res });
-      return;
-    }
-    // R-2: 背景故事生成结果回传
-    if (msg.t === 'room:bg-random' && res && res.ok) {
-      send(player.pid, { t: 's:bg', text: res.text });
-      return;
-    }
-    // R-23: 房主导出完整日志
-    if (msg.t === 'game:log-export' && res && res.ok) {
-      send(player.pid, { t: 's:log-export', text: res.logText, filename: res.filename });
-      return;
-    }
-    if (res.kicked) {
-      const victim = players.get(res.victimPid || player.pid);
-      if (victim) {
-        // R1-31：被踢者的 roomCode 清理已下沉到 Rooms._removeMember（单一真源），此处不再自行兜底。
-        // 若移除路径漏清，Rooms.snapshotFor 的成员资格护栏亦会回落大厅视图（纵深防御）。
-        send(victim.pid, { t: 's:kicked' });
-        send(victim.pid, { t: 's:state', view: rooms.snapshotFor(victim) });
+  if (msg.t === 'roster:import') send(player.pid, { t: 's:roster-import', ...res, account: player.account, requestId: msg.requestId });
+  else if (msg.t === 'game:eval') send(player.pid, { t: 's:eval', eval: res });
+  else if (msg.t === 'room:bg-random') send(player.pid, { t: 's:bg', text: res?.text });
+  else if (msg.t === 'game:log-export') send(player.pid, { t: 's:log-export', text: res?.logText, filename: res?.filename });
+  if (res?.kicked) {
+    const victim = players.get(res.victimPid);
+    if (victim) { send(victim.pid, { t: 's:kicked' }); sendState(victim); }
+  }
+  if (res?.left) sendState(player);
+  const room = rooms.roomOf(player);
+  if (room) broadcastRoom(room);
+  if (res?.room && res.room !== room) broadcastRoom(res.room);
+}
+async function handleCommand(player, msg, ws) {
+  const invalid = validateCommand(msg);
+  if (invalid) {
+    errorTo(player, '请求格式或协议版本不受支持', invalid, { requestId: typeof msg?.requestId === 'string' ? msg.requestId.slice(0, 128) : undefined });
+    return;
+  }
+  if (msg.t === 'ping') return send(player.pid, { t: 'pong' });
+  // These return presentation only. Model latency cannot hold a rules transaction.
+  if (['game:eval', 'room:bg-random', 'game:log-export'].includes(msg.t)) {
+    const room = rooms.roomOf(player);
+    const result = await rooms.dispatch(player, msg);
+    if (player.ws !== ws || rooms.roomOf(player) !== room) return;
+    replyResult(player, msg, result);
+    if (msg.requestId) send(player.pid, { t: 's:ack', requestId: msg.requestId, ok: !result?.err, stateVersion: runtime.version });
+    return;
+  }
+  const fingerprint = commandFingerprint(msg);
+  let duplicate = false;
+  const outcome = await runtime.run(async () => {
+    if (player.ws !== ws || !player.online) return { err: '连接已被替换' };
+    if (msg.requestId) {
+      const previous = storage.findAction(player.pid, msg.requestId);
+      if (previous) {
+        duplicate = true;
+        if (previous.command !== fingerprint) return { ack: { ok: false, code: 'REQUEST_ID_CONFLICT', msg: '请求编号已经用于其他操作' } };
+        return { ack: { ...previous.outcome, duplicate: true } };
       }
     }
-    if (res.left) {
-      send(player.pid, { t: 's:state', view: rooms.snapshotFor(player) });
-      if (res.room) broadcastRoom(res.room);
-      return;
+    if (msg.expectedStateVersion !== undefined && msg.expectedStateVersion !== runtime.version) {
+      return { err: '状态已更新，请重试', code: 'STALE_STATE' };
     }
-    // 有状态变化的动作后广播
-    const room = rooms.roomOf(player);
-    if (room) broadcastRoom(room);
-    if (res.room && player.roomCode !== res.room.code) {
-      player.roomCode = res.room.code;
-      broadcastRoom(res.room);
-    }
-  }).catch(e => {
-    console.error('[server] dispatch error', e);
+    let result;
+    if (msg.t === 'roster:import') {
+      if (!player.account) result = { err: '请先登录账号' };
+      else {
+        const map = Object.create(null), errors = [];
+        for (const entry of (Array.isArray(msg.entries) ? msg.entries.slice(0, 60) : [])) {
+          const rosterId = String(entry?.rosterId || '').slice(0, 128);
+          const r = importEntry(player.account, rosterId, entry?.sheet || {});
+          if (r.err) errors.push({ rosterId, reason: r.err }); else map[rosterId] = r.characterId;
+        }
+        result = { map, errors };
+      }
+    } else result = await rooms.dispatch(player, msg);
+    if (result?.room && !result.left && !result.kicked) player.roomCode = result.room.code;
+    replyResult(player, msg, result);
+    return result;
+  }, (res, version) => {
+    const ack = res?.ack ? { stateVersion: version, ...res.ack } : { ok: !res?.err && res?.ok !== false, code: res?.code || (res?.err || res?.ok === false ? 'COMMAND_REJECTED' : 'OK'),
+      ...(res?.err || res?.msg ? { msg: res.err || res.msg } : {}), stateVersion: version };
+    if (msg.requestId && !duplicate) storage.recordAction(player.pid, msg.requestId, fingerprint, ack);
+    return ack;
   });
+  if (msg.requestId) send(player.pid, { t: 's:ack', requestId: msg.requestId, ...outcome });
+  if (duplicate || outcome.code === 'STALE_STATE') sendState(player);
 }
 
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 const server = createServer(async (req, res) => {
   try {
-    let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let path = decodeURIComponent(new URL(req.url, 'http://local').pathname);
     if (path === '/') path = '/index.html';
-    // 安全：路径规范化后必须严格位于 public 目录内（防目录穿越/前缀混淆）
     const file = resolve(pub, '.' + path);
-    if (!(file === pub || file.startsWith(pub + sep)) || !existsSync(file) || !(await import('node:fs/promises')).stat(file).then(s => s.isFile()).catch(() => false)) {
-      res.writeHead(404); res.end('Not Found'); return;
-    }
-    const ext = extname(file).toLowerCase();
-    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(await readFile(file));
-  } catch (e) { res.writeHead(404); res.end('Not Found'); }
+    if (!file.startsWith(pub + sep) || !(await stat(file)).isFile()) { res.writeHead(404); res.end('Not Found'); return; }
+    const contents = await readFile(file);
+    res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    res.end(contents);
+  } catch { res.writeHead(404); res.end('Not Found'); }
 });
-
-const wss = new WebSocketServer({ server, path: '/ws' });
+const OFFLINE_REMOVABLE_PHASES = new Set(['prepare', 'ended', 'confirm']);
+const OFFLINE_REMOVE_MS = Number(process.env.DND_OFFLINE_REMOVE_MS) > 0 ? Number(process.env.DND_OFFLINE_REMOVE_MS) : 60e3;
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 128 * 1024 });
 wss.on('connection', (ws, req) => {
-  // 安全：跨站WebSocket劫持防护 —— 浏览器请求必须同源
-  const origin = req.headers.origin;
-  if (origin) {
+  if (req.headers.origin) {
     try {
-      const u = new URL(origin);
-      const host = String(req.headers.host || '');
-      if (u.host !== host && u.host !== 'localhost:' + config.port && u.host !== '127.0.0.1:' + config.port) {
-        ws.close(1008, 'origin-not-allowed');
-        return;
-      }
+      if (new URL(req.headers.origin).host !== req.headers.host) { ws.close(1008, 'origin-not-allowed'); return; }
     } catch { ws.close(1008, 'origin-not-allowed'); return; }
   }
-  // 安全：连接级消息限流（防洪泛拖垮服务器）
-  ws._rate = { count: 0, window: Date.now() };
-  let pid = null;
-  ws.on('message', (raw) => {
-    const now = Date.now();
-    if (now - ws._rate.window > 1000) { ws._rate.window = now; ws._rate.count = 0; }
-    ws._rate.count++;
-    if (ws._rate.count > 60) return; // 超过60条/秒直接丢弃
+  const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  let pid = null, queued = 0, rate = { start: Date.now(), count: 0 };
+  let inbound = Promise.resolve();
+  ws.on('message', raw => {
+    if (Date.now() - rate.start >= 1000) rate = { start: Date.now(), count: 0 };
+    if (++rate.count > 60 || queued >= 64) return;
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
-    if (msg.t === 'hello') {
-      const name = String(msg.name || '冒险者').slice(0, 16);
-      // 账户登录/注册（单点登录：同一账号新登录会挤掉旧会话）
-      if (msg.action === 'login' || msg.action === 'register') {
-        const account = String(msg.account || '').trim();
-        const authRes = msg.action === 'register' ? registerAccount(account, msg.password) : verifyAccount(account, msg.password);
-        if (authRes.err) {
-          try { ws.send(JSON.stringify({ t: 's:error', msg: authRes.err, auth: true })); } catch (e) {}
-          return;
-        }
-        const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-        const oldToken = accountSessions.get(account);
-        if (oldToken) {
-          const old = [...players.values()].find(p => p.token === oldToken);
-          accountSessions.delete(account);
-          if (old) {
-            const oldIp = old.ip || '未知';
-            try {
-              if (old.ws && old.ws.readyState === 1) {
-                old.ws.send(JSON.stringify({ t: 's:auth-kicked', msg: oldIp !== ip ? '你的账号已在其他位置登录（新IP ' + ip + '），本连接已断开' : '你的账号已在本机其他会话登录，本连接已断开' }));
-              }
-            } catch (e) {}
-            try { if (old.ws) old.ws.close(4001, 'replaced-by-new-login'); } catch (e) {}
-            if (old.roomCode) rooms.leaveRoom(old); // 旧会话退出房间（房主自动移交）
-            players.delete(old.pid);
-          }
-        }
-        const token = newToken();
-        accountSessions.set(account, token);
-        // 同一连接上的访客身份作废（登录前是访客态），避免幽灵条目常驻；
-        // 修复：旧条件 ws.__pid !== pid 恒为false（此时pid即访客pid），幽灵从未被清理，
-        // 新增的大厅定时广播会向幽灵连接推送大厅快照导致误跳大厅
-        const ghostPid = ws.__pid;
-        if (ghostPid) {
-          const ghost = players.get(ghostPid);
-          if (ghost && ghost.ws === ws && !ghost.account) players.delete(ghostPid);
-        }
-        pid = uid('p');
-        ws.__pid = pid;
-        players.set(pid, { pid, name: account, ws, roomCode: null, online: true, token, account, ip });
-        send(pid, { t: 's:hello', pid, name: account, roomCode: null, token, account, ip, characters: listByAccount(account) }); // R1-33：下发账号角色（重建/校验名册）
-        send(pid, { t: 's:state', view: rooms.snapshotFor(players.get(pid)) });
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
+    queued++;
+    inbound = inbound.then(async () => {
+      if (ws.readyState !== 1 || runtime.failed) return;
+      if (msg.t !== 'hello') {
+        const p = players.get(pid);
+        if (p?.online && p.ws === ws) await handleCommand(p, msg, ws);
         return;
       }
-      // 秘密令牌重连/改名：令牌只由本人持有，快照中绝不外发
-      if (msg.token) {
-        const old = [...players.values()].find(p => p.token === msg.token);
-        if (old) {
-          if (old.ws && old.ws !== ws && old.ws.readyState === 1) { try { old.ws.close(); } catch (e) {} }
-          pid = old.pid;
-          old.ws = ws; old.online = true;
-          old.ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, ''); // F-19：重连刷新IP
-          if (msg.rename && name) old.name = name;
-          ws.__pid = pid;
-          send(pid, { t: 's:hello', pid, name: old.name, roomCode: old.roomCode, token: old.token, account: old.account || null, characters: old.account ? listByAccount(old.account) : [] }); // R1-33：重连同样下发账号角色
-          if (old.roomCode) { const r = rooms.rooms.get(old.roomCode); if (r) { r.game?.notifyPresence?.(old.pid); broadcastRoom(r); } } // R1-20：重连后按最新在线状态重算看门狗
-          else send(pid, { t: 's:state', view: rooms.snapshotFor(old) });
-          return;
-        }
-        // 令牌无效（被新登录挤掉或服务器重启）→ 提示重新登录，并继续走访客流程下发大厅快照（否则页面空白）
-        try { ws.send(JSON.stringify({ t: 's:error', msg: '登录状态已失效（可能在其他位置登录或服务器已重启），请重新登录', auth: true })); } catch (e) {}
-        // 不 return：落到下方访客身份创建，客户端能正常渲染大厅并弹出登录框
+      if (msg.protocolVersion !== undefined && msg.protocolVersion !== PROTOCOL_VERSION) {
+        ws.send(JSON.stringify({ t: 's:error', code: 'UNSUPPORTED_PROTOCOL', auth: true, msg: '请刷新客户端后重试' })); return;
       }
-      pid = uid('p');
-      ws.__pid = pid;
-      const token = newToken();
-      players.set(pid, { pid, name, ws, roomCode: null, online: true, token, ip: String(req.socket.remoteAddress || '').replace(/^::ffff:/, '') });
-      send(pid, { t: 's:hello', pid, name, roomCode: null, token });
-      send(pid, { t: 's:state', view: rooms.snapshotFor(players.get(pid)) });
-      return;
-    }
-    if (!pid) return;
-    const p = players.get(pid);
-    if (!p || !p.online || p.ws !== ws) return;
-    handleMsg(p, raw.toString());
+      const name = String(msg.name || '冒险者').slice(0, 16);
+      let authenticatedAccount = null;
+      if (msg.action === 'login' || msg.action === 'register') {
+        const account = String(msg.account || '').trim();
+        const permit = authLimiter.begin({ ip, account });
+        if (permit.err) { ws.send(JSON.stringify({ t: 's:error', msg: permit.err, auth: true, code: permit.code, retryAfterMs: permit.retryAfterMs })); return; }
+        let auth;
+        try { auth = await (msg.action === 'register' ? registerAccount(account, msg.password) : verifyAccount(account, msg.password)); }
+        finally { permit.release(); }
+        if (ws.readyState !== 1) return;
+        if (auth.err) { ws.send(JSON.stringify({ t: 's:error', msg: auth.err, auth: true })); return; }
+        authenticatedAccount = account;
+      }
+      await runtime.run(() => {
+        // Retire this socket's previous guest without leaving a phantom player.
+        const previous = players.get(pid);
+        let player;
+        if (authenticatedAccount) {
+          player = [...players.values()].find(p => p.account === authenticatedAccount);
+          if (player?.ws && player.ws !== ws) {
+            const oldSocket = player.ws;
+            runtime.emit(() => { if (oldSocket.readyState === 1) oldSocket.send(JSON.stringify({ t: 's:auth-kicked', msg: '账号已在其他会话登录' })); oldSocket.close(4001, 'replaced-by-new-login'); });
+          }
+          if (!player) player = { pid: uid('p'), roomCode: null };
+          Object.assign(player, { name: authenticatedAccount, account: authenticatedAccount, token: newToken() });
+          accountSessions.set(authenticatedAccount, player.token);
+        } else if (typeof msg.token === 'string') {
+          player = [...players.values()].find(p => p.token === msg.token);
+          if (!player) runtime.emit(() => ws.send(JSON.stringify({ t: 's:error', msg: '登录状态已失效，请重新登录', auth: true })));
+          else if (player.ws && player.ws !== ws) { const oldSocket = player.ws; runtime.emit(() => oldSocket.close(4001, 'reconnected')); }
+        }
+        if (!player && previous?.ws === ws && !msg.token) player = previous;
+        if (!player) player = { pid: uid('p'), name, token: newToken(), account: null, roomCode: null };
+        if (previous && previous !== player && previous.ws === ws) {
+          previous.ws = null; previous.online = false;
+          if (!previous.account && !previous.roomCode) players.delete(previous.pid);
+        }
+        pid = player.pid;
+        Object.assign(player, { ws, online: true, ip });
+        ws.__pid = pid; players.set(pid, player);
+        if (msg.rename && !player.account) player.name = name;
+        const room = rooms.roomOf(player);
+        runtime.resume(room);
+        room?.game?.notifyPresence?.(pid);
+        hello(player);
+        if (room) broadcastRoom(room);
+      });
+    }).catch(error => {
+      if (!runtime.failed) {
+        console.error('[server] request failed:', error.message);
+        try { ws.send(JSON.stringify({ t: 's:error', code: 'REQUEST_FAILED', requestId: msg.requestId, msg: '请求未完成，请稍后重试' })); } catch {}
+      }
+    }).finally(() => { queued--; });
   });
   ws.on('close', () => {
-    if (!pid) return;
-    const p = players.get(pid);
-    if (!p || p.ws !== ws) return; // 旧连接被替换时忽略其关闭事件
-    p.online = false;
-    p.ws = null;
-    // 断线保留10分钟，房间游戏照常；房间大厅中离线1分钟后移除
-    const room = rooms.roomOf(p);
-    if (room) {
-      room.game?.notifyPresence?.(pid); // R1-20：断线后重算当前回合看门狗（手动玩家离线→2500ms 防死锁）
-      // R1-27：确认门（confirm）与 prepare 同类——离线者无法确认，>60s 自动移出以放行确认门；
-      // 60s 内重连（R1-23）保留席位与确认状态。playing 阶段**不**适用（保留断线重连）。
-      // 判定用单一真源 OFFLINE_REMOVABLE_PHASES（见文件顶部常量区），外层装配与内层到点条件必须一致。
-      if (OFFLINE_REMOVABLE_PHASES.has(room.phase)) {
-        setTimeout(() => {
-          const pp = players.get(pid);
-          if (pp && !pp.online && pp.roomCode === room.code && OFFLINE_REMOVABLE_PHASES.has(room.phase)) {
-            rooms.leaveRoom(pp);
-            broadcastRoom(room);
-          }
-        }, OFFLINE_REMOVE_MS);
-      } else {
+    if (runtime.failed) return;
+    runtime.run(() => {
+      const p = players.get(pid);
+      if (!p || p.ws !== ws) return;
+      p.online = false; p.ws = null;
+      const room = rooms.roomOf(p);
+      if (room) {
+        room.game?.notifyPresence?.(pid);
         broadcastRoom(room);
+        if (OFFLINE_REMOVABLE_PHASES.has(room.phase)) setTimeout(() => {
+          runtime.run(() => {
+            const current = players.get(pid);
+            if (current && !current.online && current.roomCode === room.code && OFFLINE_REMOVABLE_PHASES.has(room.phase)) {
+              rooms.leaveRoom(current); broadcastRoom(room);
+            }
+          }).catch(() => {});
+        }, OFFLINE_REMOVE_MS).unref();
       }
-    }
-    setTimeout(() => {
-      const pp = players.get(pid);
-      if (pp && !pp.online && !pp.roomCode) players.delete(pp);
-    }, 600e3);
-    broadcastLobby(); // F-19：断线后在线人数即时刷新
+      setTimeout(() => {
+        runtime.run(() => {
+          const current = players.get(pid);
+          if (current && !current.online && !current.roomCode) players.delete(pid);
+        }).catch(() => {});
+      }, 600e3).unref();
+    }).then(broadcastLobby).catch(() => {});
   });
   ws.on('error', () => {});
 });
-
-// 全局异常兜底：记录而非崩溃（单个房间的错误不应拖垮整个服务器）
-process.on('uncaughtException', (e) => { console.error('[server] uncaughtException:', e?.stack || e); });
-process.on('unhandledRejection', (e) => { console.error('[server] unhandledRejection:', e?.stack || e); });
-
-setInterval(() => rooms.sweep(), 300e3);
-
-server.listen(config.port, () => {
-  console.log('🎲 DNDAgentSystem 已启动: http://localhost:' + config.port);
-  console.log('   副本：凡杜尔失落矿坑 | AI DM人设：12位 | 离线DM模式：' + (!config.llm?.apiKey ? '开启(未配置LLM)' : 'LLM已配置'));
-});
+setInterval(broadcastLobby, 5000).unref();
+setInterval(() => runtime.run(() => rooms.sweep()).catch(() => {}), 300e3).unref();
+process.on('SIGTERM', () => process.exit(0));
+process.on('SIGINT', () => process.exit(0));
+process.on('uncaughtException', error => runtime.fail(error));
+process.on('unhandledRejection', error => runtime.fail(error instanceof Error ? error : new Error(String(error))));
+server.listen(config.port, () => console.log('🎲 DNDAgentSystem 已启动: http://localhost:' + config.port));

@@ -16,9 +16,10 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ROSTER_KEY, upsertEntry, restoreFromServer, loadRoster, aliveEntries,
+  rosterStorageKey, upsertEntry, restoreFromServer, loadRoster, aliveEntries,
   applyServerIds, bindServerId,
 } from '../../public/js/roster.mjs';
+import { setStorageIdentity } from '../../public/js/identity-storage.mjs';
 
 // ---- localStorage 垫片（Node 无 DOM；roster.mjs 仅在调用期读写 localStorage）----
 let mem = new Map();
@@ -27,7 +28,7 @@ globalThis.localStorage = {
   setItem: (k, v) => { mem.set(k, String(v)); },
   removeItem: (k) => { mem.delete(k); },
 };
-beforeEach(() => { mem = new Map(); });
+beforeEach(() => { mem = new Map(); setStorageIdentity('https://example.test', 'roster-test'); });
 
 const SHEET = (over = {}) => ({
   name: '剑心', raceId: 'human', classId: 'fighter',
@@ -67,7 +68,7 @@ test('R1-35 T2（反例4）：回写只加 serverId，不删本地数据', () =>
 test('R1-35 T3（反例3）：bindServerId 与 applyServerIds 共用同一写入真源（语义一致）', () => {
   const rid = upsertEntry(SHEET(), null);
   // 预置一条 syncError：两处写入都应清除它
-  const seed = loadRoster(); seed[0].syncError = '旧错误'; localStorage.setItem(ROSTER_KEY, JSON.stringify(seed));
+  const seed = loadRoster(); seed[0].syncError = '旧错误'; localStorage.setItem(rosterStorageKey(), JSON.stringify(seed));
   // 批量路径
   const n = applyServerIds({ [rid]: 'ch-Z' });
   assert.equal(n, 1, 'applyServerIds 应写回 1 条');
@@ -90,7 +91,7 @@ test('R1-35 T5：回写不破坏在世过滤（阵亡角色仍被排除）', () 
   const rid = upsertEntry(SHEET(), null);
   bindServerId(rid, 'ch-V');
   const list = loadRoster(); list.find((x) => x.id === rid).status = 'dead';
-  localStorage.setItem(ROSTER_KEY, JSON.stringify(list));
+  localStorage.setItem(rosterStorageKey(), JSON.stringify(list));
   assert.equal(byName('剑心').length, 1, '条目仍在（未删）');
   assert.equal(aliveEntries().filter((e) => e.name === '剑心').length, 0, '阵亡角色不出现在在世列表');
 });

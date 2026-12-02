@@ -1,16 +1,17 @@
 // 应用入口：路由 + 全局状态
-import { Net, resolveServer, saveServer, isNativeShell } from './net.mjs';
+import { Net, saveServer, isNativeShell } from './net.mjs';
 import { mountLobby } from './screens/lobby.mjs';
 import { mountRoom } from './screens/room.mjs';
 import { mountGame } from './screens/game.mjs';
 import { migrateColors, migrateLook } from './pixel.mjs';
 import { pendingImports, applyServerIds, markSyncErrors, restoreFromServer } from './roster.mjs'; // R1-33：名册迁移/重建
+import { activeStorageKey, accountStorageKey, setStorageIdentity, archiveLegacyStorage } from './identity-storage.mjs';
 
 const S = {
   view: null, snapshot: null, pid: null, name: '', net: null,
-  curScreen: null, curScreenName: null, account: null,
+  curScreen: null, curScreenName: null, account: null, server: null, characters: [],
 };
-if (localStorage.getItem('dnd_account')) S.account = localStorage.getItem('dnd_account');
+archiveLegacyStorage();
 window.__S = S;
 
 export const store = S;
@@ -39,9 +40,9 @@ export function el(tag, cls, text) {
 // F-18：冒险卡片（藏书室）与账号绑定——未登录时藏书室内容为空
 export function loadCards() {
   try {
-    const acct = S.account || '';
-    if (!acct) return []; // 未登录：藏书室为空
-    const v = JSON.parse(localStorage.getItem('dnd_cards:' + acct) || '[]');
+    const key = activeStorageKey('cards');
+    if (!key) return []; // 未登录：藏书室为空
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
     if (!Array.isArray(v)) return [];
     return v.map(c => {
       if (!c) return c;
@@ -53,45 +54,63 @@ export function loadCards() {
 }
 export function saveCard(record) {
   try {
-    const acct = S.account || '';
-    if (!acct) return; // 未登录不保存（游戏中建房必须登录，此路为防御）
+    const key = activeStorageKey('cards');
+    if (!key) return; // 未登录不保存（游戏中建房必须登录，此路为防御）
     let cards = loadCards();
     cards = cards.filter(c => c && c.id !== record.id);
     cards.unshift(record);
-    localStorage.setItem('dnd_cards:' + acct, JSON.stringify(cards.slice(0, 50)));
-  } catch (e) { /* 存储失败静默 */ }
+    localStorage.setItem(key, JSON.stringify(cards.slice(0, 50)));
+  } catch (e) { toast('无法保存本地冒险记录，请检查浏览器存储空间', true); }
 }
 export function deleteCard(id) {
   try {
-    const acct = S.account || '';
-    if (!acct) return;
+    const key = activeStorageKey('cards');
+    if (!key) return;
     const cards = loadCards().filter(c => c.id !== id);
-    localStorage.setItem('dnd_cards:' + acct, JSON.stringify(cards));
-  } catch (e) {}
+    localStorage.setItem(key, JSON.stringify(cards));
+  } catch (e) { toast('无法删除本地冒险记录，请检查浏览器存储空间', true); }
 }
 
 // R-23: 客户端报错自查——未捕获错误/未处理Promise拒绝自动记录到本地环形缓冲（最多50条）
-const ERR_KEY = 'dnd_errlog';
+const errorStorageKey = () => accountStorageKey('errors', S.server, S.account || '@guest');
 export function captureErr(src, msg) {
   try {
     const list = loadErrLog();
     list.unshift({ t: new Date().toLocaleString('zh-CN'), src, msg: String(msg).slice(0, 300) });
-    localStorage.setItem(ERR_KEY, JSON.stringify(list.slice(0, 50)));
+    const key = errorStorageKey();
+    if (key) localStorage.setItem(key, JSON.stringify(list.slice(0, 50)));
   } catch (e) { /* 静默 */ }
 }
 export function loadErrLog() {
-  try { const v = JSON.parse(localStorage.getItem(ERR_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  try { const key = errorStorageKey(); const v = key ? JSON.parse(localStorage.getItem(key) || '[]') : []; return Array.isArray(v) ? v : []; } catch (e) { return []; }
 }
 export function clearErrLog() {
-  try { localStorage.removeItem(ERR_KEY); } catch (e) {}
+  try { const key = errorStorageKey(); if (key) localStorage.removeItem(key); } catch (e) {}
 }
 window.addEventListener('error', (e) => captureErr('脚本错误', (e.message || '未知错误') + ' @ ' + String(e.filename || '').split('/').pop() + ':' + e.lineno));
 window.addEventListener('unhandledrejection', (e) => captureErr('异步错误', String(e.reason?.message || e.reason)));
 
 const net = new Net();
 S.net = net;
+S.server = net.server;
+setStorageIdentity(net.server, null);
+let pendingRosterScope = null;
 // 客户端打包适配（S3-1）：暴露给原生壳/诊断
 window.__DND = { native: isNativeShell(), server: net.server };
+net.onIdentityChange = ({ server, account }) => {
+  const changed = S.server !== server || S.account !== account;
+  if (changed) {
+    if (S.curScreen?.unmount) { try { S.curScreen.unmount(); } catch (e) {} }
+    S.curScreen = null; S.curScreenName = null;
+    S.view = null; S.snapshot = null; S.pid = null; S.characters = [];
+    pendingRosterScope = null;
+    document.getElementById('screen-root').replaceChildren();
+    document.querySelectorAll('.dialog-overlay, .overlay-screen').forEach(n => n.remove());
+  }
+  S.server = server; S.account = account;
+  setStorageIdentity(server, account);
+  window.__DND.server = server;
+};
 net.onState = (view) => {
   S.view = view;
   S.snapshot = view;
@@ -119,6 +138,8 @@ net.onCharacters = (chars) => {
 };
 net.onRosterImport = (msg) => {
   try {
+    if (!pendingRosterScope || pendingRosterScope !== activeStorageKey('roster')) return;
+    pendingRosterScope = null;
     applyServerIds(msg && msg.map);                 // 回写 serverId（非破坏：只加字段）
     const n = markSyncErrors(msg && msg.errors);    // 失败项保留原卡 + 记原因
     if (n) toast('⚠️ ' + n + ' 个本地角色未能同步（已保留原卡）', true);
@@ -131,6 +152,7 @@ function requestRosterImport() {
     if (!S.account) return;
     const entries = pendingImports();
     if (!entries.length) return;
+    pendingRosterScope = activeStorageKey('roster');
     const payload = entries.map(e => ({
       rosterId: e.id,
       sheet: {
@@ -187,7 +209,7 @@ function mountConnect(root) {
     const v = String(input.value || '').trim();
     if (!v) { err.textContent = '⚠️ 请填写服务器地址（电脑的 IP:端口）'; return; }
     err.textContent = '';
-    saveServer(v);
+    if (!saveServer(v)) { err.textContent = '请输入有效的 HTTP 或 HTTPS 服务器地址（不含用户名、密码或查询参数）'; return; }
     location.reload();
   };
   card.appendChild(submit);

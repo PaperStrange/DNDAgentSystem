@@ -3,13 +3,8 @@
 // - 独立文件 characters.json（与 accounts.json 分离；依据研究 §A「不在认证 JSON 内无限扩张」）
 // - 原子落盘（写 .tmp → rename），错误可见
 // - 「已创建」= 本文件存在该 characterId 且 accountId 匹配（不接受客户端标志位）
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
-import { dataRoot } from './paths.mjs';
+import { storage } from './storage.mjs';
 import { buildSheet, MAX_LEVEL } from './game/charsheet.mjs';
-
-const DATA_DIR = dataRoot;
-const FILE = join(DATA_DIR, 'characters.json');
 
 // 被锁字段（用户 2026-09-20 裁定「除外观全锁」）。外观 colors/look 不在此列 —— 保持可改。
 export const LOCKED_FIELDS = ['name', 'raceId', 'classId', 'stats', 'flex', 'level', 'xp', 'background'];
@@ -24,24 +19,15 @@ export const OVERRIDE_FIELDS = ['level', 'xp'];
 function emptyDb() { return { schema: 1, characters: {}, byAccount: {}, importKeys: {} }; }
 
 function load() {
-  try {
-    const j = JSON.parse(readFileSync(FILE, 'utf8'));
-    if (!j || typeof j !== 'object') return emptyDb();
-    if (!j.characters || typeof j.characters !== 'object') j.characters = {};
-    if (!j.byAccount || typeof j.byAccount !== 'object') j.byAccount = {};
-    if (!j.importKeys || typeof j.importKeys !== 'object') j.importKeys = {};
-    return j;
-  } catch (e) { return emptyDb(); }
+  const db = storage.readJson('characters', emptyDb());
+  if (!db || !db.characters || !db.byAccount || !db.importKeys) throw new Error('Invalid character store');
+  for (const key of ['characters', 'byAccount', 'importKeys']) {
+    if (typeof db[key] !== 'object' || Array.isArray(db[key])) throw new Error('Invalid character index');
+    db[key] = Object.assign(Object.create(null), db[key]);
+  }
+  return db;
 }
-
-function save(db) {
-  try {
-    if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = FILE + '.tmp';
-    writeFileSync(tmp, JSON.stringify(db, null, 2));
-    renameSync(tmp, FILE); // 原子替换：避免半写文件
-  } catch (e) { console.error('[characters] 保存失败', e?.message || e); }
-}
+function save(db) { storage.writeJson('characters', db); }
 
 // 从 buildSheet 的结果抽出「被锁字段」。用 base（购点原值）而非 stats(final) —— 与 R1-22 基础值口径一致。
 export function lockedOf(sheet) {
@@ -133,6 +119,7 @@ export function authorize(account, characterId, rawSheet) {
   if (characterId) {
     const rec = db.characters[characterId];
     if (!rec || rec.accountId !== account) return { err: '角色不存在或不属于当前账号' };
+    if (rec.status === 'dead') return { err: '该角色已阵亡，不能再次出战；请选择或创建另一名角色' };
     const incoming = lockedOf(sheet);
     // level/xp：客户端值可能滞后于服务端成长 ⇒ 覆盖（采用权威值），并记录被忽略的字段
     const overridden = OVERRIDE_FIELDS.filter(f => !fieldEq(f, rec.locked[f], incoming[f]));
@@ -190,10 +177,12 @@ export function importEntry(account, rosterId, rawSheet) {
 }
 
 // 结算成长：level/xp/status 只允许服务端在结算时写（RD-007「版本变更只允许服务端合法成长/结算」）
-export function settle(characterId, { level, xp, dead } = {}) {
+export function settle(characterId, { level, xp, dead, adventureId } = {}) {
   const db = load();
   const rec = db.characters[characterId];
   if (!rec) return { err: '角色不存在' };
+  if (adventureId && rec.settlements?.includes(adventureId)) return { ok: true, changed: false, duplicate: true };
+  if (adventureId) (rec.settlements ||= []).push(adventureId);
   let changed = false;
   const lv = Math.floor(Number(level));
   if (Number.isFinite(lv) && lv >= 1 && lv <= MAX_LEVEL && lv !== rec.locked.level) { rec.locked.level = lv; changed = true; }

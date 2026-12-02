@@ -83,16 +83,17 @@ async function main() {
 
   console.log('=== 4. 快照不泄漏密钥/令牌 ===');
   const c4 = await wsConnect({});
+  const snapshots = [];
+  c4.ws.on('message', (raw) => { const m = JSON.parse(raw.toString()); if (m.t === 's:state') snapshots.push(JSON.stringify(m.view)); });
   c4.ws.send(JSON.stringify({ t: 'hello', name: '乙' }));
   await wsMessage(c4.ws);
   c4.ws.send(JSON.stringify({ t: 'lobby:join', code: 'NOPE' }));
   await sleep(300);
   // 收集几个快照并全文扫描
-  const snapshots = [];
-  c4.ws.on('message', (raw) => { const m = JSON.parse(raw.toString()); if (m.t === 's:state') snapshots.push(JSON.stringify(m.view)); });
   c4.ws.send(JSON.stringify({ t: 'ping' }));
   await sleep(500);
   const all = snapshots.join(' ');
+  check('实际收到至少一份快照（禁止空集通过）', snapshots.length > 0);
   check('快照不含apiKey', !all.includes('apiKey') && !all.includes('sk-'));
   check('快照不含任何玩家的秘密令牌(tk_)', !all.includes('tk_'));
   c4.ws.close();
@@ -101,10 +102,13 @@ async function main() {
   const c5 = await wsConnect({});
   c5.ws.send(JSON.stringify({ t: 'hello', name: '丙' }));
   await wsMessage(c5.ws);
+  let pongs = 0;
+  c5.ws.on('message', raw => { if (JSON.parse(raw.toString()).t === 'pong') pongs++; });
   let sent = 0;
   for (let i = 0; i < 500; i++) { c5.ws.send(JSON.stringify({ t: 'ping' })); sent++; }
   await sleep(300);
-  check('500条/秒洪泛被限流（连接仍存活）', c5.ws.readyState === 1, '发送' + sent + '条，服务器丢弃超量部分');
+  check('500条/秒洪泛被限流（连接仍存活）', c5.ws.readyState === 1 && pongs > 0 && pongs <= 60,
+    '发送' + sent + '条，收到' + pongs + '份响应（限额60/秒）');
   c5.ws.close();
 
   console.log('\n=== 结果: ' + pass + ' 通过 / ' + fail + ' 失败 ===');

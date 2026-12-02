@@ -1,57 +1,96 @@
-# CI 骨架（R1-7）
-#
-# 定位：只做**能自动判定**的门禁前置，不替代人工评审，也不声称"跑绿即验收"。
-# 依 SOP 第十二节：Sprint 2 起 CI（S2-5）自动检查探针状态，作为合并门禁的**前置条件**。
-# 本文件是第一版骨架，仅覆盖单元测试与红线合规自检；
-# sim / e2e 等 8 项验证基线仍需在隔离环境人工执行（见 tools/README.md 与 docs/qa/restart-sprint1/run-baseline.mjs）。
 name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/**']
   pull_request:
     branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DND_OFFLINE: '1'
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # compliance-check 需要完整历史做提交/删除审计
-
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-
-      # 只装运行时依赖 + 门禁所需；不装 electron 等重型可选依赖
-      - name: Install dependencies
-        run: npm install --omit=optional --no-audit --no-fund
-
-      - name: Unit tests
+          cache: npm
+      - name: Reproducible dependencies (native packaging is outside this browser gate)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Unit and regression tests
         run: npm test
+        env:
+          DND_DATA_DIR: ${{ runner.temp }}/dnd-unit
+      - name: Campaign content validation
+        run: npm run validate:content
+      - name: Authentication journey
+        run: npm run auth
+        env:
+          DND_DATA_DIR: ${{ runner.temp }}/dnd-auth
+      - name: Security regressions
+        run: node tools/security-test.mjs
+        env:
+          DND_DATA_DIR: ${{ runner.temp }}/dnd-security
+
+  journey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Five-player adventure, reconnect, kicking, victory and cleanup
+        run: npm run sim
+        env:
+          DND_DATA_DIR: ${{ runner.temp }}/dnd-journey
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install Chromium for browser assertions
+        run: npx playwright install --with-deps chromium
+      - name: Desktop and mobile onboarding, accessibility and screen lifecycle
+        run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-smoke-evidence
+          path: test-results/ui-smoke/
+          if-no-files-found: warn
+          retention-days: 14
 
   compliance:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-
-      # 依 RD-056：cards-requirement-only 不在 CI 执行
-      # 原因：docs/* 被 .gitignore 排除，CI/worktree 中不存在 docs/pm/cards，校验无从进行
-      # 已知缺口（依 RD-056）：该约束在 CI 无执行点；
-      # 红线-1 要求开发在 worktree 进行，而 worktree 无 docs/，故开发路径上亦无执行点。
-      # 不得宣称「已由 pre-commit 钩子承担」，那会构成假绿叙事。
-      # CI 中该检查会输出「[不适用]」并显式声明，不会静默跳过
-      - name: Red-line compliance gate
-        run: |
-          node tools/ci-gate/compliance-check.mjs
-        continue-on-error: false
+      - name: Verify gate rejection and acceptance
+        run: node tools/ci-gate/selftest.mjs
+      - name: Event-scoped branch, audit and protected-main gate
+        run: node tools/ci-gate/ci-check.mjs

@@ -137,22 +137,22 @@ function estimateGoal(me, gv) {
   switch (g.id) {
     case 'warlust': return s.damageDealt >= 100;
     case 'hunter': return s.kills >= 4;
-    case 'pacifist': return s.damageDealt === 0 && alive && gv.chapter.id === 'cave';
+    case 'pacifist': return s.damageDealt === 0 && alive && gv.state === 'ended';
     case 'rich': return s.goldEarned >= 120;
     case 'healer': return s.healed >= 40;
     case 'arcanist': return s.spellsCast >= 5;
     case 'diplomat': return ['persuasion', 'deception', 'intimidation'].every(t => s.talkTags.includes(t));
     case 'lucky': return s.crits >= 2;
-    case 'survivor': return s.downedCount >= 1 && alive;
+    case 'survivor': return s.downedCount >= 1 && alive && gv.state === 'ended';
     case 'explorer': return s.searches + s.chestsOpened >= 6;
     case 'dragonslayer': return s.bossLastHit === true;
     case 'shadow': return s.usesHide >= 3;
-    case 'bastion': return s.damageTaken >= 100 && alive;
+    case 'bastion': return s.damageTaken >= 100 && alive && gv.state === 'ended';
     case 'pyromancer': return s.maxMultiHit >= 3;
     case 'rescuer': return s.rescues.includes('sildar') && s.rescues.includes('gundren');
-    case 'flawless': return s.downedCount === 0 && s.damageTaken < 60 && alive && gv.chapter.id === 'cave';
+    case 'flawless': return s.downedCount === 0 && s.damageTaken < 60 && alive && gv.state === 'ended';
     case 'vanguard': return s.initiativeWins >= 2;
-    case 'ascetic': return s.restsUsed === 0 && alive && gv.chapter.id === 'cave';
+    case 'ascetic': return s.restsUsed === 0 && alive && gv.state === 'ended';
     default: return false;
   }
 }

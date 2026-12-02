@@ -151,7 +151,7 @@ async function main() {
 
   // 建房（bot0为房主，选择副本+DM人设）
   const host = bots[0];
-  host.send('lobby:create', { dungeonId: 'lmop', personaId: 'pip' });
+  host.send('lobby:create', { dungeonId: 'lmop', personaId: 'pip', mode: 'auto' });
   await waitFor(() => host.view?.view === 'room', '进入房间');
   const code = host.view.room.code;
   log('房间已创建: ' + code + '，DM人设：皮普·巧舌');

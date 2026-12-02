@@ -333,9 +333,10 @@ async function main() {
   {
     const { page, errors } = await newUserPage(browser, 'r128g');
     // 注入一名半精灵（flex:2）名册角色，再通过下拉载入
-    await page.evaluate((colors) => {
+    await page.evaluate(async (colors) => {
+      const { rosterStorageKey } = await import('/js/roster.mjs');
       const mk = (id, name, raceId, classId, stats, flex) => ({ id, name, raceId, classId, stats, flex, colors, background: '', status: 'alive', createdAt: Date.now(), updatedAt: Date.now() });
-      localStorage.setItem('dnd_roster', JSON.stringify([
+      localStorage.setItem(rosterStorageKey(), JSON.stringify([
         mk('ro_g', '旧角色', 'halfelf', 'rogue', { STR: 10, DEX: 15, CON: 14, INT: 10, WIS: 10, CHA: 8 }, { CHA: 1, DEX: 1 }),
       ]));
     }, COLORS);

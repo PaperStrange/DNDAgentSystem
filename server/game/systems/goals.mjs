@@ -13,7 +13,12 @@ export function installGoals(game) {
     p.claimCooldown = 2;
     const alive = !p.dead;
     const result = await this.director.judgeClaim(this, p, goal, alive);
-    if (result.ok) {
+    if (this.closed || this.state !== 'playing' || this.players.get(pid) !== p || p.goals[0] !== goal) {
+      return { ok: false, msg: '宣称已过期，请重新检查目标' };
+    }
+    // Recheck engine evidence even if an alternate Director implementation is
+    // installed. Presentation code cannot authorize a reward or hidden victory.
+    if (result?.ok && offlineVerify(goal, p.stats, !p.dead, { ended: false })) {
       goal.status = 'confirmed';
       this.narrate('claimConfirm', { actor: p.name });
       this.logMsg('goal', '🏆 ' + p.name + ' 的隐藏目标「' + goal.name + '」达成！', { private: p.pid });
@@ -72,8 +77,8 @@ export function installGoals(game) {
   game._verifyPendingGoals = function () {
     for (const [pid, p] of this.players) {
       const g2 = p.goals[0];
-      if (g2 && g2.status === 'pending') {
-        const okRes = offlineVerify(g2, p.stats, !p.dead);
+      if (g2) {
+        const okRes = offlineVerify(g2, p.stats, !p.dead, { ended: this.state === 'ended' });
         g2.status = okRes ? 'confirmed' : 'denied';
         this.logMsg('goal', (okRes ? '🏆 ' : '❌ ') + p.name + ' 的隐藏目标「' + g2.name + '」' + (okRes ? '达成' : '未达成') + '（结算判定）', { private: pid });
       }
