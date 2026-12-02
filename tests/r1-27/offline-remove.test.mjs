@@ -84,6 +84,7 @@ before(async () => {
     cwd: APP_ROOT,
     env: {
       ...process.env,
+      DND_ENABLE_LEGACY: '1',
       DND_PORT: String(PORT),
       DND_DATA_DIR: DATA_DIR,           // 账户/日志落临时目录，绝不污染仓库 data/
       DND_OFFLINE_REMOVE_MS: String(REMOVE_MS),

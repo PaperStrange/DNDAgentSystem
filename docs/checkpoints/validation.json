@@ -1,0 +1,67 @@
+{
+  "checkpoint": "lantern-road",
+  "status": "unfinished-draft",
+  "recordedAt": "2026-12-02T10:11:09.005665+00:00",
+  "node": "24.22.3",
+  "branch": "codex/lantern-road-checkpoint",
+  "fullSuite": {
+    "command": "npm test",
+    "tests": 353,
+    "passed": 353,
+    "failed": 0,
+    "durationMs": 22590.140241,
+    "includes": [
+      "4 original campaign full-playthrough cases: 2/5 players, both civic branches",
+      "legacy regression tests",
+      "rules/content/art/contract/protocol/service tests",
+      "mocked pilot payments/metrics/usage/narration tests"
+    ]
+  },
+  "typecheck": {
+    "command": "npm run typecheck",
+    "passed": true,
+    "scope": "incremental shared campaign contracts and compile-time fixtures"
+  },
+  "syntax": {
+    "modulesChecked": 46,
+    "passed": true
+  },
+  "diffCheck": {
+    "passed": true
+  },
+  "browser": {
+    "command": "npm run test:campaign-browser",
+    "passed": true,
+    "runBy": "UI workstream before checkpoint freeze",
+    "details": "evidence/result.json",
+    "limits": [
+      "Early real two-player journey only",
+      "Reaction and milestone captures in full smoke include render fixtures",
+      "Advanced mechanics/payment/progression are not proven by this smoke"
+    ]
+  },
+  "art": {
+    "unitAssertionsPassed": 5,
+    "referenceRendersPassed": 21,
+    "devicePixelRatios": [
+      1,
+      1.25,
+      2
+    ],
+    "runBy": "art workstream",
+    "limits": [
+      "Expanded reference scene outputs not all individually visually reviewed",
+      "Two-day benchmark and human acceptance not completed"
+    ]
+  },
+  "notPerformed": [
+    "dedicated full real HTTP/WebSocket campaign transport suite",
+    "live Stripe purchase/refund",
+    "live provider spend and final cost reconciliation",
+    "external revised-rules reviewer sessions",
+    "external playtests and session-duration validation",
+    "production deployment/recovery exercise",
+    "paid-pilot conversion/return/margin measurements"
+  ],
+  "criticalCaveat": "Passing current tests does not prove complete rules integration or finished visual quality. See six workstream handoffs."
+}

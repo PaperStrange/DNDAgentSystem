@@ -192,7 +192,7 @@ export function mountRoom(root, view) {
   if (!view.mySheet) {
     setTimeout(() => {
       const inputs = box.querySelectorAll('.opt-card');
-      if (inputs.length) inputs[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (inputs.length && box.isConnected) inputs[0].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
     }, 200);
   }
 
@@ -429,7 +429,8 @@ export function mountChargen(root, view, net) {
   secRace.appendChild(el('h3', '', '② 选择种族（' + RACES.length + '种）'));
   const raceGrid = el('div', 'opt-grid');
   for (const r of RACES) {
-    const card = el('div', 'opt-card');
+    const card = el('button', 'opt-card');
+    card.type = 'button';
     card.appendChild(el('div', 'oc-name', r.icon + ' ' + r.name));
     card.appendChild(el('div', 'oc-sub', r.features.map(f => f.name).join(' / ')));
     card.onclick = () => {
@@ -447,7 +448,8 @@ export function mountChargen(root, view, net) {
   secClass.appendChild(el('h3', '', '③ 选择职业（' + CLASSES.length + '种）'));
   const classGrid = el('div', 'opt-grid cols3');
   for (const c of CLASSES) {
-    const card = el('div', 'opt-card');
+    const card = el('button', 'opt-card');
+    card.type = 'button';
     card.appendChild(el('div', 'oc-name', c.icon + ' ' + c.name));
     card.appendChild(el('div', 'oc-sub', 'HP骰d' + c.hitDie + ' · AC' + c.ac + ' · ' + c.weapons[0].name));
     card.onclick = () => {
@@ -583,6 +585,8 @@ export function mountChargen(root, view, net) {
   function applyCreatedLocks() {
     const lockCards = (grid) => grid.querySelectorAll('.opt-card').forEach(c => {
       c.classList.toggle('locked', created);
+      c.disabled = created;
+      c.setAttribute('aria-pressed', String(c.classList.contains('sel')));
       c.title = created ? '该角色已创建，不可修改' : '';
     });
     lockCards(raceGrid); lockCards(classGrid);
@@ -706,7 +710,10 @@ export function mountChargen(root, view, net) {
         row.appendChild(el('span', 'color-label', g.label));
         const swatchWrap = el('div', 'color-swatches');
         for (const c of g.tones) {
-          const sw = el('div', 'color-swatch');
+          const sw = el('button', 'color-swatch');
+          sw.type = 'button';
+          sw.setAttribute('aria-label', g.label + ' ' + c);
+          sw.setAttribute('aria-pressed', String(colors[g.key] === c));
           sw.style.background = c;
           if (colors[g.key] === c) sw.classList.add('sel');
           sw.onclick = () => { colors[g.key] = c; renderLook(); renderPreview(); };
@@ -810,17 +817,21 @@ export function mountChargen(root, view, net) {
     const lv = Math.max(1, carryLevel);
     const hp = c.hitDie + mods.CON + (selRace === 'dwarf' ? 1 : 0) + (lv - 1) * (c.hpPerLv + mods.CON + (selRace === 'dwarf' ? 1 : 0));
     const ac = c.id === 'fighter' ? c.ac : c.ac + Math.min(mods.DEX, 2);
-    const add = (k, v) => derived.appendChild(el('div', '', k + '：' + v));
-    add('等级', '<b>Lv' + lv + '</b>' + (lv > 1 ? '（继承自上次冒险）' : '') + ' · 经验 ' + carryXp);
-    add('生命值', '<b>' + hp + '</b>');
-    add('护甲AC', '<b>' + ac + '</b>');
-    add('攻击加值', '<b>+' + (2 + mods[c.main] + (c.id === 'fighter' ? 1 : 0)) + '</b>');
-    add('先攻', '<b>+' + mods.DEX + '</b>');
-    add('移动', '<b>' + race().speed + '格</b>');
+    const add = (k, v) => {
+      const row = el('div', '', k + '：');
+      row.appendChild(el('b', '', v));
+      derived.appendChild(row);
+    };
+    add('等级', 'Lv' + lv + (lv > 1 ? '（继承自上次冒险）' : '') + ' · 经验 ' + carryXp);
+    add('生命值', hp);
+    add('护甲AC', ac);
+    add('攻击加值', '+' + (2 + mods[c.main] + (c.id === 'fighter' ? 1 : 0)));
+    add('先攻', (mods.DEX >= 0 ? '+' : '') + mods.DEX);
+    add('移动', race().speed + '格');
     const feats = [...c.features.map(f => f.name), ...race().features.map(f => f.name)];
-    add('特性', '<b>' + feats.join('、') + '</b>');
-    add('种族', '<b>' + race().name + '</b>');
-    add('职业', '<b>' + c.name + '</b>');
+    add('特性', feats.join('、'));
+    add('种族', race().name);
+    add('职业', c.name);
   }
 
   function shade(hex) {

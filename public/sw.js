@@ -4,10 +4,10 @@
 // 只要服务器在，网络永远比缓存新。此前的缓存优先策略会让「更新后的客户端」继续跑旧外壳
 // （Windows 桌面版端口固定、原生壳 origin 固定、PWA 主屏应用 origin 固定时都会复现），
 // 表现为「改了代码/发了新版，界面还是老的」。现在：先取网络 → 成功则顺手更新缓存 → 失败才回落到缓存。
-const CACHE = 'dnd-shell-v2';
+const CACHE = 'dnd-shell-v3';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
-  './js/app.mjs', './js/net.mjs', './js/pixel.mjs', './js/roster.mjs', './js/portraits.mjs',
+  './js/app.mjs', './js/net.mjs', './js/identity-storage.mjs', './js/pixel.mjs', './js/roster.mjs', './js/portraits.mjs',
   './js/screens/lobby.mjs', './js/screens/room.mjs', './js/screens/game.mjs',
   './shared/char-defs.mjs', './shared/autoplay-policy.mjs',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',

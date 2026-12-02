@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const PORT = 3898;
 const server = spawn(process.execPath, ['server/index.mjs'], {
   cwd: process.cwd(),
-  env: { ...process.env, DND_PORT: String(PORT), DND_SEED: '5', DND_OFFLINE: '1' },
+  env: { ...process.env, DND_ENABLE_LEGACY: '1', DND_PORT: String(PORT), DND_SEED: '5', DND_OFFLINE: '1' },
   stdio: ['ignore', 'ignore', 'inherit'],
 });
 const log = (...a) => console.log('[layout]', ...a);
@@ -38,7 +38,7 @@ async function main() {
     const vp = vps[i];
     const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h } });
     const page = await ctx.newPage();
-    await page.goto('http://localhost:' + PORT + '/');
+    await page.goto('http://localhost:' + PORT + '/legacy.html');
     await page.waitForSelector('.lobby-title');
     await login(page, i);
     // 大厅

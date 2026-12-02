@@ -14,7 +14,7 @@ const log = (...a) => console.log('[e2e]', ...a);
 
 const server = spawn(process.execPath, ['server/index.mjs'], {
   cwd: process.cwd(),
-  env: { ...process.env, DND_PORT: String(PORT), DND_SEED: String(SEED) },
+  env: { ...process.env, DND_ENABLE_LEGACY: '1', DND_PORT: String(PORT), DND_SEED: String(SEED) },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 server.stderr.on('data', d => process.stderr.write('[srv] ' + d));
@@ -51,7 +51,7 @@ async function main() {
     const recordErr = (s) => { if (!seenErrors.has(s) && errors.length < 50) { seenErrors.add(s); errors.push(s); } };
     page.on('pageerror', e => recordErr('pageerror[' + i + ']: ' + e.message));
     page.on('console', m => { if (m.type() === 'error') recordErr('console[' + i + ']: ' + m.text()); });
-    await page.goto('http://localhost:' + PORT + '/');
+    await page.goto('http://localhost:' + PORT + '/legacy.html');
     await page.waitForSelector('.lobby-title');
     await loginPage(page, NAMES[i]);
     pages.push(page);

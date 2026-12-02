@@ -21,6 +21,7 @@ function bfsReachable(map, start, opts = {}) {
 }
 const key = (x, y, w) => y * w + x;
 
+let issueCount = 0;
 for (const d of DUNGEONS) {
   console.log('=== ' + d.name + ' ===');
   for (const ch of d.chapters) {
@@ -43,5 +44,11 @@ for (const d of DUNGEONS) {
     if (map.exit2 && !seen.has(key(map.exit2.x, map.exit2.y, map.w))) issues.push('不可达出口2 @(' + map.exit2.x + ',' + map.exit2.y + ')');
     console.log('  [' + ch.id + '] ' + map.w + 'x' + map.h + ' spawns:' + map.spawns.length + ' entities:' + map.entities.length + (issues.length ? ' ❌' : ' ✅'));
     for (const i of issues) console.log('    - ' + i);
+    issueCount += issues.length;
   }
+}
+
+if (issueCount) {
+  console.error(`Content validation failed: ${issueCount} issue(s)`);
+  process.exitCode = 1;
 }

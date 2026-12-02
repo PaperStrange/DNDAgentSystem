@@ -1,10 +1,15 @@
 // R-11：冒险者名册（localStorage）——车卡角色存档、角色状态（在世/已阵亡）、死亡角色禁止再次出战
 import { migrateColors, migrateLook } from './pixel.mjs';
+import { activeStorageKey } from './identity-storage.mjs';
+// Kept as a legacy archive identifier; active records use rosterStorageKey().
 export const ROSTER_KEY = 'dnd_roster';
+export function rosterStorageKey() { return activeStorageKey('roster'); }
 
 export function loadRoster() {
   try {
-    const v = JSON.parse(localStorage.getItem(ROSTER_KEY) || '[]');
+    const key = rosterStorageKey();
+    if (!key) return [];
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
     if (!Array.isArray(v)) return [];
     return v.map(e => {
       if (!e) return e;
@@ -16,7 +21,9 @@ export function loadRoster() {
 }
 
 function save(list) {
-  try { localStorage.setItem(ROSTER_KEY, JSON.stringify(list.slice(0, 50))); } catch (e) { /* 存储失败静默 */ }
+  const key = rosterStorageKey();
+  if (!key) throw new Error('请先登录账号再保存角色');
+  localStorage.setItem(key, JSON.stringify(list.slice(0, 50)));
 }
 
 // 保存/更新一名角色：带rosterId则更新原条目；否则新建条目（状态=在世）

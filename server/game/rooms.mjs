@@ -1,5 +1,6 @@
 // 房间管理：大厅/准备/游戏中/结算 状态机 + 消息分发
 import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { dataRoot } from '../paths.mjs'; // S3-1：打包后日志写入可写目录
 import { roomCode, uid } from '../util.mjs';
@@ -59,7 +60,7 @@ export class Rooms {
     const room = {
       code, hostId: host.pid, hostName: host.name, dungeonId, dungeonName: dungeon.name,
       personaId: persona.id, personaName: persona.name, phase: 'prepare',
-      mode: mode === 'manual' ? 'manual' : 'auto', // 战斗模式：默认自动战斗
+      mode: mode === 'auto' ? 'auto' : 'manual', // Manual play is the default; autoplay is explicit.
       members: [host.pid], sheets: new Map(), ready: new Set(),
       // R1-33 Part 2：本房间内「pid → 服务端角色 characterId」绑定。
       // 生命周期与 room.sheets 一致（跨局保留，见 _resetToPrepare 注释），玩家离房/被踢时删除。
@@ -194,28 +195,79 @@ export class Rooms {
     const room = this.roomOf(player);
     if (!room || room.phase !== 'prepare') return { err: '当前阶段不能准备' };
     if (ready && !room.sheets.has(player.pid)) return { err: '请先完成车卡' };
+    if (ready) {
+      const admission = this._checkAdmission(room, [player.pid]);
+      if (admission) return admission;
+    }
     if (ready) room.ready.add(player.pid); else room.ready.delete(player.pid);
-    if (ready) this._checkAutoStart(room);
+    if (ready) {
+      const admission = this._checkAutoStart(room);
+      if (admission) return admission;
+    }
     return { room };
+  }
+  // A room may retain a cached sheet after an adventure, or another room may
+  // settle the same character while this room waits. Recheck the durable record
+  // at readiness AND start; trusting the earlier charsheet request revives it.
+  _checkAdmission(room, pids = room.members) {
+    for (const pid of pids) {
+      let err = null;
+      if (!room.sheets.has(pid)) err = '请先完成车卡';
+      const characterId = room.charIds?.get(pid);
+      if (characterId) {
+        const record = getById(characterId);
+        const account = this._getAccount?.(pid);
+        if (!record || (this._getAccount && record.accountId !== account)) err = '角色不存在或不属于当前账号';
+        else if (record.status === 'dead') err = '该角色已阵亡，不能再次出战；请选择另一名角色';
+      }
+      if (err) {
+        room.ready.delete(pid);
+        return { err };
+      }
+    }
+    return null;
   }
   _checkAutoStart(room) {
     if (room.phase !== 'prepare') return;
     // B-10：单人不再自动开局——需玩家确认后显式发送 room:start（或等队友加入全员就绪）
     if (room.members.length >= 2 && room.members.every(p => room.ready.has(p))) {
+      const admission = this._checkAdmission(room);
+      if (admission) return admission;
       this.startGame(room);
     }
   }
   async startGame(room) {
     if (room.phase !== 'prepare') return;
+    const admission = this._checkAdmission(room);
+    if (admission) return admission;
     room.phase = 'intro';
+    room.adventureId = randomUUID();
     room.confirmed?.clear(); // R1-27：新一局确认门从零开始
     room.director = new Director({ personaId: room.personaId, dungeon: DUNGEONS.find(d => d.id === room.dungeonId) });
     const sheets = new Map([...room.members].map(pid => [pid, room.sheets.get(pid)]));
     room.game = new Game({ room: { code: room.code, dungeonId: room.dungeonId, hostId: room.hostId, mode: room.mode }, sheets, personaId: room.personaId, director: room.director, onChange: () => this._broadcastRoom(room), isPlayerOnline: (pid) => this._isOnline ? this._isOnline(pid) : true });
     const g = room.game;
+    this._bindGameEnd(room);
+    this.bindGameRuntime?.(room);
+    // F-22/F-34：AI DM难度调校在后台并行执行，绝不阻塞开局——
+    // 离线公式在prepareTuning内同步兜底立即生效，LLM精调与NPC对话变体就绪后热应用
+    g.prepareTuning().catch(e => console.error('[room] 难度调校失败，使用离线公式', e?.message));
+    // 开场：旁白+隐藏目标（LLM可能耗时）。
+    // R1-27：生成完毕后进入「全员确认门」（room.phase='confirm'）——**不再直接 beginPlay**，
+    // 冒险真正开始（首个回合/怪物游荡）推迟到全员确认（见 _beginPlay）。生成失败亦进门。
+    room.director.intro(room.game).then(() => {
+      if (this.rooms.get(room.code) === room && room.game === g && !g.closed) this._enterConfirm(room);
+    }).catch(e => {
+      console.error('[room] 开场失败', e);
+      if (this.rooms.get(room.code) === room && room.game === g && !g.closed) this._enterConfirm(room);
+    });
+  }
+  _bindGameEnd(room) {
+    const g = room.game;
     const origEnd = g._endGame.bind(g);
     g._endGame = (kind, reason) => {
       const alreadyEnded = room.phase === 'ended';
+      if (alreadyEnded || g.state !== 'playing') return;
       origEnd(kind, reason);
       room.phase = 'ended';
       room.ready.clear();      // R1-21：本局就绪标记作废，下一局重新准备
@@ -227,18 +279,6 @@ export class Rooms {
       this.touch(room);
       this._writeLogFile(room);
     }; // R-23: 冒险结束时在房主本地落盘完整日志
-    // F-22/F-34：AI DM难度调校在后台并行执行，绝不阻塞开局——
-    // 离线公式在prepareTuning内同步兜底立即生效，LLM精调与NPC对话变体就绪后热应用
-    g.prepareTuning().catch(e => console.error('[room] 难度调校失败，使用离线公式', e?.message));
-    // 开场：旁白+隐藏目标（LLM可能耗时）。
-    // R1-27：生成完毕后进入「全员确认门」（room.phase='confirm'）——**不再直接 beginPlay**，
-    // 冒险真正开始（首个回合/怪物游荡）推迟到全员确认（见 _beginPlay）。生成失败亦进门。
-    room.director.intro(room.game).then(() => {
-      this._enterConfirm(room);
-    }).catch(e => {
-      console.error('[room] 开场失败', e);
-      this._enterConfirm(room);
-    });
   }
   // R1-33 Part 2（RD-007 / RD-073）：冒险结束 → 服务端权威结算成长。
   //  level/xp 取自服务端 room.game.players 的 p.level / p.xp（注意：_levelUp 只改 p.level，
@@ -253,8 +293,8 @@ export class Rooms {
       if (!characterId) continue;                 // 无绑定角色 ⇒ 跳过 settle
       const p = g.players.get(pid);
       if (!p) continue;                           // 冒险中离场者 ⇒ 不结算
-      const res = settle(characterId, { level: p.level, xp: p.xp, dead: !!p.dead });
-      if (res && res.err) { console.error('[R1-33] settle 失败：', characterId, res.err); continue; }
+      const res = settle(characterId, { level: p.level, xp: p.xp, dead: !!p.dead, adventureId: room.adventureId });
+      if (res && res.err) throw new Error('Character settlement failed: ' + res.err);
       // 双写②：以权威库为准回写 room.sheets（保证「同房间下一局立即继承」与权威库一致）
       const rec = getById(characterId);
       const sheet = room.sheets.get(pid);
@@ -266,7 +306,7 @@ export class Rooms {
   }
   // R1-27：进入「全员确认门」。game.state 仍为 'intro'（无回合/无游荡），turn=null ⇒ 看门狗无从装配。
   _enterConfirm(room) {
-    if (room.phase === 'ended') return; // 生成期间若已结束则不覆盖
+    if (this.rooms.get(room.code) !== room || room.phase !== 'intro') return;
     room.phase = 'confirm';
     this._armConfirmTimer(room);
     this.touch(room);
@@ -276,10 +316,11 @@ export class Rooms {
   // 主要出口仍是「房主踢人」（已有）+「成员离开」（已有）+「离线>60s 自动移出」（index.mjs）。
   _armConfirmTimer(room) {
     this._clearConfirmTimer(room);
-    room.confirmTimer = setTimeout(() => {
+    const expire = () => {
       if (this.rooms.get(room.code) !== room) return; // 房间已关闭
       if (room.phase !== 'confirm') return;           // 已离开确认阶段
       room.phase = 'prepare';
+      this._disposeGame(room);
       room.game = null; room.director = null;
       room.ready.clear();
       room.confirmed?.clear();
@@ -288,6 +329,9 @@ export class Rooms {
       this.touch(room);
       console.log('[room] 确认门超时，退回准备阶段：', room.code);
       this._broadcastRoom(room);
+    };
+    room.confirmTimer = setTimeout(() => {
+      if (this.runMutation) this.runMutation(expire); else expire();
     }, CONFIRM_TIMEOUT_MS);
   }
   _clearConfirmTimer(room) {
@@ -339,7 +383,22 @@ export class Rooms {
     return room.members.length > 0 && room.members.every(pid => room.afterEnd.get(pid) === 'return');
   }
   // R1-21：全员已回到房间后，才真正重置房间（释放本局 game/director，清空去向标记）
+  _disposeGame(room) {
+    if (!room.game) return;
+    room.game.closed = true;
+    for (const timer of room.game.timers || []) clearTimeout(timer);
+    room.game._stopWander?.();
+  }
   _resetToPrepare(room) {
+    this._disposeGame(room);
+    // Keep surviving characters for continuation, but release deceased slots so
+    // their players can create replacements without reviving a cached sheet.
+    for (const pid of room.members) {
+      if (room.game?.players?.get(pid)?.dead) {
+        room.sheets.delete(pid);
+        room.charIds?.delete(pid);
+      }
+    }
     room.phase = 'prepare';
     room.game = null; room.director = null;
     room.ready.clear();
@@ -362,7 +421,8 @@ export class Rooms {
   sweep() {
     const now = Date.now();
     for (const [code, room] of this.rooms) {
-      if (room.members.length === 0 || now - room.lastTouched > 6 * 3600e3) this._close(room);
+      // Saved adventures do not expire while their players are away.
+      if (room.members.length === 0 || (room.phase === 'prepare' && !room.game && now - room.lastTouched > 6 * 3600e3 && !room.members.some(pid => this._isOnline?.(pid)))) this._close(room);
     }
   }
 
@@ -377,6 +437,7 @@ export class Rooms {
   _lobby(player, msg) {
     // 账户系统：建房/加入必须先登录
     if (!player.account) return { err: '请先登录账号后再创建或加入房间（点击右上角「登录 / 注册」）' };
+    if (player.roomCode && this.roomOf(player)) return { err: '请先离开当前房间' };
     if (msg.t === 'lobby:create') return this.createRoom(player, { dungeonId: msg.dungeonId, personaId: msg.personaId, mode: msg.mode });
     if (msg.t === 'lobby:join') {
       const r = this.joinRoom(msg.code, player);
@@ -394,7 +455,7 @@ export class Rooms {
       const room = this.roomOf(player);
       if (!room || room.phase !== 'prepare') return { err: '现在不能修改战斗模式' };
       if (room.hostId !== player.pid) return { err: '只有房主可以修改战斗模式' };
-      room.mode = msg.mode === 'manual' ? 'manual' : 'auto';
+      room.mode = msg.mode === 'auto' ? 'auto' : 'manual';
       return { room };
     }
     if (msg.t === 'room:start') {
@@ -404,6 +465,8 @@ export class Rooms {
       // R1-21：开局判定仍严格为「全员就绪」（条件未改）；仅把提示改为指名「还差谁未就绪」
       const notReady = room.members.filter(p => !room.ready.has(p)).map(p => this._registryName?.(p) || p);
       if (notReady.length) return { err: '还有玩家未准备：' + notReady.join('、') };
+      const admission = this._checkAdmission(room);
+      if (admission) return admission;
       this.startGame(room);
       return { room };
     }

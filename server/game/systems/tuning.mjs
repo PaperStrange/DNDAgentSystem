@@ -44,25 +44,29 @@ export function installTuning(game) {
 
   // 结构校验+钳制（AI输出与离线公式共用；超出规则书允许范围的一律拒绝）
   game._clampTuning = function (t, isBossChapter) {
-    if (!t || typeof t !== 'object') return null;
-    const hpMul = clamp(Number(t.hpMul) || 1, 0.7, isBossChapter ? 1.15 : 1.25);
-    const dmgMul = clamp(Number(t.dmgMul) || 1, 0.8, 1.15);
-    const countDelta = isBossChapter ? 0 : clamp(Math.round(Number(t.countDelta) || 0), -1, 1);
+    if (!t || typeof t !== 'object' || Array.isArray(t)) return null;
+    if (!['hpMul', 'dmgMul', 'countDelta'].every(k => typeof t[k] === 'number' && Number.isFinite(t[k]))) return null;
+    const hpMul = clamp(t.hpMul, 0.7, isBossChapter ? 1.15 : 1.25);
+    const dmgMul = clamp(t.dmgMul, 0.8, 1.15);
+    const countDelta = isBossChapter ? 0 : clamp(Math.round(t.countDelta), -1, 1);
     return { hpMul: round2(hpMul), dmgMul: round2(dmgMul), countDelta };
   };
 
-  // 热应用调校到当前章节已生成实体（HP按比例缩放、攻击伤害倍率更新、数量不足时补足）
+  // Only the pre-play introduction may revise spawned encounters. Once play
+  // starts, encounter state is frozen; delayed AI results are never live patches.
   game.applyTuningForChapter = function (chapterId) {
+    if (this.closed || this.state !== 'intro' || this.combat?.active) return false;
     const chId = chapterId || this.chapter?.id;
-    if (!chId) return;
+    if (!chId) return false;
     const chDef = this.dungeon.chapters.find(c => c.id === chId);
-    const t = this._clampTuning(this.tuning.chapters[chId] || this.offlineTuningFor(chDef, null), !!chDef?.boss);
+    if (!chDef) return false;
+    const t = this._clampTuning(this.tuning.chapters[chId], !!chDef.boss)
+      || this._clampTuning(this.offlineTuningFor(chDef, null), !!chDef.boss);
     this.tuning.chapters[chId] = t;
     if (chId !== this.chapter?.id) return;
     // 现有实体：HP按比例重算
     for (const e of this.entities.values()) {
-      if (e.kind !== 'monster') continue;
-      const def = e.monDef || e.defKey;
+      if (e.kind !== 'monster' || e.dead || e.hp <= 0) continue;
       const base = Math.max(1, Math.round(e.baseHp * t.hpMul));
       const ratio = base / Math.max(1, e.maxHp);
       e.maxHp = base;
@@ -78,8 +82,10 @@ export function installTuning(game) {
       if (pe && !pe.dead) keepAway.push({ x: pe.x, y: pe.y, r: 8 });
     }
     for (const meta of metas) {
+      if (this.deadSquads.has(chId + ':' + meta.squad)) continue;
       const target = this._monsterTargetCount(meta, t);
-      const cur = [...this.entities.values()].filter(e => e.kind === 'monster' && e.defKey === meta.def && !e.dead).length;
+      // Count defeated entities too: tuning is not a reinforcement mechanic.
+      const cur = [...this.entities.values()].filter(e => e.kind === 'monster' && e.defKey === meta.def && e.squad === meta.squad).length;
       for (let i = cur; i < target; i++) {
         const pt = this._randomWalkable({ minDistFrom: keepAway });
         const e = this._monsterEntity(meta.def, meta, pt.x, pt.y, meta.squad);
@@ -109,12 +115,16 @@ export function installTuning(game) {
   };
 
   // 开局前准备（F-22/F-34）：离线公式**同步**兜底全章节立即可用（玩家推进到任何章节都有调校），
-  // LLM精调与NPC对话变体**并行**异步增强（Promise.all），就绪后热应用——绝不阻塞开局
+  // LLM精调与NPC对话变体并行准备；只有仍处于同一开场时才可应用，绝不阻塞开局
   game.prepareTuning = async function () {
+    if (this.closed || this.state !== 'intro') return;
+    const request = this._tuningRequest = (this._tuningRequest || 0) + 1;
+    const chapter = this.chapter, entities = this.entities;
     // 同步兜底：全章节立即套用离线公式
     for (const ch of this.dungeon.chapters) {
       if (!this.tuning.chapters[ch.id]) this.tuning.chapters[ch.id] = this.offlineTuningFor(ch, null);
     }
+    this.applyTuningForChapter(this.chapter.id);
     const cur = this.tuningFor(this.chapter.id);
     this.logMsg('system', '⚖️ AI DM 依据规则书完成本次冒险难度调校（队伍Lv' + this.avgLevel().toFixed(1) + '：本章怪物生命×' + cur.hpMul + '、伤害×' + cur.dmgMul + (cur.countDelta ? '、数量' + (cur.countDelta > 0 ? '+' : '') + cur.countDelta : '') + '）。');
     this.onChange();
@@ -124,6 +134,7 @@ export function installTuning(game) {
         this.director.tuneAdventure(this).catch(() => null),
         this.director.npcTextVariants(this).catch(() => null),
       ]);
+      if (this.closed || this.state !== 'intro' || this.chapter !== chapter || this.entities !== entities || this._tuningRequest !== request) return;
       if (t && typeof t === 'object') {
         for (const ch of this.dungeon.chapters) {
           const raw = t.chapters?.[ch.id];
@@ -150,20 +161,13 @@ export function installTuning(game) {
     };
   };
 
-  // 章节切换：离线公式立即应用下一章，LLM按上章表现异步精调（就绪后热应用）
+  // Chapter encounters are constructed from deterministic engine parameters.
+  // An asynchronous model response must not rewrite a chapter already entered.
   game._scheduleChapterAdjust = function (nextIdx, perf) {
+    if (this.closed || this.state === 'ended') return;
     const ch = this.dungeon.chapters[nextIdx];
-    const fallback = this.offlineTuningFor(ch, perf);
-    this.tuning.chapters[ch.id] = fallback;
-    if (this.director.online) {
-      Promise.resolve(this.director.tuneChapter(this, ch, perf)).then(t => {
-        if (this.closed || !t) return;
-        const clamped = this._clampTuning(t, !!ch.boss) || fallback;
-        this.tuning.chapters[ch.id] = this._levelGateTuning(ch, clamped, fallback); // 规则书门控
-        this.applyTuningForChapter(ch.id);
-        this.onChange();
-      }).catch(() => {});
-    }
+    if (!ch) return;
+    this.tuning.chapters[ch.id] = this.offlineTuningFor(ch, perf);
   };
 
   // NPC文本覆盖（对话系统与快照共用）

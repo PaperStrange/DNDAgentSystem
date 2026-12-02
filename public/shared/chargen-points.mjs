@@ -4,9 +4,35 @@
 //
 // 既定规则（本卡不得改动）：基础值下限 8 / 上限 15，购点池 27；
 // **种族加成与自由加点不计入购点**。
-import { MIN_STAT, MAX_STAT, POINT_POOL } from './char-defs.mjs';
+import { RACES, MIN_STAT, MAX_STAT, POINT_POOL } from './char-defs.mjs';
 
 export const ATTR_KEYS = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+const MAX_FLEX_POINTS = Math.max(...RACES.map(race => race.flex || 0));
+
+// Validate allocations before applying them to authoritative stats. The legacy
+// editor permits both slots on one ability; the budget limits points, not keys.
+// Zero entries and unspent slots are harmless and remain supported.
+export function validateFlex(flex, budget) {
+  if (!flex || typeof flex !== 'object' || Array.isArray(flex)
+      || ![Object.prototype, null].includes(Object.getPrototypeOf(flex))) {
+    throw new Error('自由属性非法（需为属性分配对象）');
+  }
+  if (!Number.isSafeInteger(budget) || budget < 0 || budget > MAX_FLEX_POINTS) {
+    throw new Error('自由属性种族上限非法');
+  }
+  const normalized = {};
+  let spent = 0;
+  for (const [key, value] of Object.entries(flex)) {
+    if (!ATTR_KEYS.includes(key)) throw new Error('自由属性只能加在 ' + ATTR_KEYS.join('/'));
+    if (!Number.isSafeInteger(value) || value < 0 || value > budget) {
+      throw new Error('自由属性 ' + key + ' 非法（需为 0~' + budget + ' 的整数）');
+    }
+    spent += value;
+    if (value > 0) normalized[key] = value;
+  }
+  if (spent > budget) throw new Error('自由属性总点数超出种族上限（' + spent + '>' + budget + '）');
+  return normalized;
+}
 
 // 购点花费：只累加「基础值」，即 Σ(base − MIN_STAT)。
 // 传入的必须是基础值（不含种族加成、不含自由加点）——见 baseStatsOf()。
@@ -50,7 +76,10 @@ export function baseStatsOf(sheet, raceDef) {
 export function flexSlots(flex) {
   const out = [];
   for (const k of ATTR_KEYS) {
-    const n = Math.max(0, Math.floor(Number(flex && flex[k]) || 0));
+    const n = Number(flex && flex[k]);
+    // Local legacy records are untrusted too. Never loop over an unbounded
+    // stored value (including Infinity) while mounting the character editor.
+    if (!Number.isSafeInteger(n) || n <= 0 || n > MAX_FLEX_POINTS) continue;
     for (let i = 0; i < n; i++) out.push(k);
   }
   return out;
@@ -68,8 +97,8 @@ export function flexFromSlots(slots) {
 export function normalizeFlex(flex) {
   const out = {};
   for (const k of ATTR_KEYS) {
-    const n = Math.max(0, Math.floor(Number(flex && flex[k]) || 0));
-    if (n > 0) out[k] = n;
+    const n = Number(flex && flex[k]);
+    if (Number.isSafeInteger(n) && n > 0 && n <= MAX_FLEX_POINTS) out[k] = n;
   }
   return out;
 }
