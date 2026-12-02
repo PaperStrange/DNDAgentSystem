@@ -2,8 +2,8 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
-import { join, extname, dirname, resolve, sep } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { join, extname, dirname, resolve, sep, posix } from 'node:path';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { config } from './config.mjs';
@@ -16,9 +16,15 @@ import { listByAccount, importEntry } from './characters.mjs';
 import { storage } from './storage.mjs';
 import { DurableRuntime, acquireServerLock } from './runtime.mjs';
 import { PROTOCOL_VERSION, validateCommand, commandFingerprint } from './protocol.mjs';
+import * as campaignEngine from './campaign/engine.mjs';
+import { CampaignService } from './campaign/service.mjs';
+import { createPilotService, pilotConfigFromEnv } from './pilot/service.mjs';
+import { PilotError, sendJson } from './pilot/common.mjs';
+import { createCampaignNarrator } from './campaign/narration.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pub = resolve(root, 'public');
+const legacyEnabled = process.env.DND_ENABLE_LEGACY === '1';
 mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
 const releaseLock = acquireServerLock();
 process.once('exit', releaseLock);
@@ -28,6 +34,29 @@ const players = new Map();
 const accountSessions = new Map();
 const authLimiter = new AuthLimiter();
 const newToken = () => 'tk_' + randomBytes(18).toString('hex');
+let campaigns;
+function bearer(req) {
+  const header = req.headers.authorization;
+  return typeof header === 'string' && /^Bearer [^\s]+$/.test(header) ? header.slice(7) : null;
+}
+const pilot = createPilotService({ storage, ...pilotConfigFromEnv(),
+  resolveAccount(req) {
+    const token = bearer(req);
+    if (!token) return null;
+    const player = [...players.values()].find(p => p.token === token && p.account && accountSessions.get(p.account) === token);
+    return player?.account || null;
+  },
+  authorizeCampaign: (account, id) => campaigns?.canAccessCampaign(account, id) || false,
+  authorizeCheckout: (account, id) => campaigns?.canAccessCampaign(account, id, { hostOnly: true }) || false,
+  isAdmin(req) {
+    const expected = process.env.DND_PILOT_ADMIN_TOKEN, provided = bearer(req);
+    if (!expected || !provided) return false;
+    const a = Buffer.from(expected), b = Buffer.from(provided);
+    return a.length === b.length && timingSafeEqual(a, b);
+  },
+});
+campaigns = new CampaignService({ store: storage, engine: campaignEngine, pilot,
+  isOnline: account => [...players.values()].some(p => p.account === account && p.online) });
 const runtime = new DurableRuntime(rooms, players, accountSessions, { onFailure(error) {
   console.error('[storage] Durable commit failed; stopping to preserve the last committed save:', error.message);
   for (const p of players.values()) {
@@ -36,9 +65,11 @@ const runtime = new DurableRuntime(rooms, players, accountSessions, { onFailure(
   }
   setTimeout(() => process.exit(1), 20);
 } });
+const narrator = createCampaignNarrator({ storage, pilot, runMutation: fn => runtime.run(fn), onChange: broadcastCampaign });
 rooms.bindRegistry(pid => players.get(pid)?.name || pid, pid => !!players.get(pid)?.online,
   broadcastRoom, uniqueIpCount, pid => players.get(pid) || null, pid => players.get(pid)?.account || null);
 runtime.restore();
+await narrator.recoverPending();
 
 function uniqueIpCount() { return new Set([...players.values()].filter(p => p.online).map(p => p.ip).filter(Boolean)).size; }
 function rawSend(player, obj) {
@@ -48,13 +79,35 @@ function rawSend(player, obj) {
   }
 }
 function send(pid, obj) { runtime.emit(() => rawSend(players.get(pid), obj)); }
-function stateFor(player) { return { t: 's:state', stateVersion: runtime.version, view: rooms.snapshotFor(player) }; }
+function stateFor(player) { return { t: 's:state', stateVersion: runtime.version,
+  view: legacyEnabled ? rooms.snapshotFor(player) : { view: 'campaign-home', account: player.account || null } }; }
+function sendCampaignLibrary(player) {
+  runtime.emit(() => rawSend(player, { t: 's:campaign-library', account: player.account || null,
+    stateVersion: runtime.version, view: campaigns.listAccount(player.account) }));
+}
+function sendCampaign(player, campaignId) {
+  runtime.emit(() => {
+    const view = campaigns.snapshotForAccount(campaignId, player.account);
+    if (view) rawSend(player, { t: 's:campaign', account: player.account, stateVersion: runtime.version, view });
+  });
+}
+function broadcastCampaign(campaignId) {
+  runtime.emit(() => {
+    for (const player of players.values()) {
+      if (!player.online || !player.account) continue;
+      const view = campaigns.snapshotForAccount(campaignId, player.account);
+      if (!view) continue;
+      if (player.campaignId === campaignId) rawSend(player, { t: 's:campaign', account: player.account, stateVersion: runtime.version, view });
+      else rawSend(player, { t: 's:campaign-library', account: player.account, stateVersion: runtime.version, view: campaigns.listAccount(player.account) });
+    }
+  });
+}
 function broadcastLobby() {
-  if (runtime.failed) return;
+  if (runtime.failed || !legacyEnabled) return;
   for (const p of players.values()) if (!p.roomCode && p.online) send(p.pid, stateFor(p));
 }
 function broadcastRoom(room) {
-  if (!room || runtime.failed) return;
+  if (!room || runtime.failed || !legacyEnabled) return;
   if (!runtime.active) runtime.checkpoint();
   runtime.emit(() => {
     if (rooms.rooms.get(room.code) !== room) return;
@@ -64,13 +117,22 @@ function broadcastRoom(room) {
 function sendState(player) { runtime.emit(() => rawSend(player, stateFor(player))); }
 function errorTo(player, msg, code, extra = {}) { send(player.pid, { t: 's:error', msg, code, ...extra }); }
 function hello(player) {
-  send(player.pid, { t: 's:hello', pid: player.pid, name: player.name, roomCode: player.roomCode,
-    token: player.token, account: player.account || null, characters: listByAccount(player.account) });
-  sendState(player);
+  send(player.pid, { t: 's:hello', pid: player.pid, name: player.name, roomCode: legacyEnabled ? player.roomCode : null,
+    token: player.token, account: player.account || null, characters: legacyEnabled ? listByAccount(player.account) : [] });
+  sendCampaignLibrary(player);
+  if (legacyEnabled) sendState(player);
 }
 function replyResult(player, msg, res) {
   if (res?.err || res?.ok === false) {
-    errorTo(player, res.err || res.msg || '操作未完成', 'COMMAND_REJECTED', { requestId: msg.requestId });
+    errorTo(player, res.err || res.msg || '操作未完成', res.code || 'COMMAND_REJECTED', { requestId: msg.requestId, errorKey: res.errorKey, args: res.args });
+    return;
+  }
+  if (msg.t.startsWith('campaign:')) {
+    if (msg.t === 'campaign:list') { player.campaignId = null; sendCampaignLibrary(player); }
+    else if (res.campaignId) {
+      player.campaignId = res.campaignId;
+      if (res.changed) broadcastCampaign(res.campaignId); else sendCampaign(player, res.campaignId);
+    }
     return;
   }
   if (msg.t === 'roster:import') send(player.pid, { t: 's:roster-import', ...res, account: player.account, requestId: msg.requestId });
@@ -93,6 +155,10 @@ async function handleCommand(player, msg, ws) {
     return;
   }
   if (msg.t === 'ping') return send(player.pid, { t: 'pong' });
+  if (!legacyEnabled && !msg.t.startsWith('campaign:')) {
+    errorTo(player, 'The legacy prototype is disabled. Open The Lantern Road to play.', 'LEGACY_DISABLED', { requestId: msg.requestId });
+    return;
+  }
   // These return presentation only. Model latency cannot hold a rules transaction.
   if (['game:eval', 'room:bg-random', 'game:log-export'].includes(msg.t)) {
     const room = rooms.roomOf(player);
@@ -118,7 +184,11 @@ async function handleCommand(player, msg, ws) {
       return { err: '状态已更新，请重试', code: 'STALE_STATE' };
     }
     let result;
-    if (msg.t === 'roster:import') {
+    if (msg.t.startsWith('campaign:')) {
+      const before = msg.campaignId ? campaigns._read(msg.campaignId) : null;
+      result = campaigns.dispatch(player, msg);
+      if (result.ok && result.changed && result.campaignId) recordCampaignMilestones(player, msg, result, before);
+    } else if (msg.t === 'roster:import') {
       if (!player.account) result = { err: '请先登录账号' };
       else {
         const map = Object.create(null), errors = [];
@@ -135,24 +205,78 @@ async function handleCommand(player, msg, ws) {
     return result;
   }, (res, version) => {
     const ack = res?.ack ? { stateVersion: version, ...res.ack } : { ok: !res?.err && res?.ok !== false, code: res?.code || (res?.err || res?.ok === false ? 'COMMAND_REJECTED' : 'OK'),
+      ...(res?.campaignId ? { campaignId: res.campaignId } : {}),
       ...(res?.err || res?.msg ? { msg: res.err || res.msg } : {}), stateVersion: version };
     if (msg.requestId && !duplicate) storage.recordAction(player.pid, msg.requestId, fingerprint, ack);
     return ack;
   });
   if (msg.requestId) send(player.pid, { t: 's:ack', requestId: msg.requestId, ...outcome });
-  if (duplicate || outcome.code === 'STALE_STATE') sendState(player);
+  if (duplicate || outcome.code === 'STALE_STATE') {
+    if (msg.t.startsWith('campaign:')) {
+      if (msg.t === 'campaign:list') player.campaignId = null;
+      const id = outcome.campaignId || msg.campaignId;
+      if (id && campaigns.snapshotForAccount(id, player.account)) { player.campaignId = id; sendCampaign(player, id); }
+      else sendCampaignLibrary(player);
+    } else sendState(player);
+  }
+}
+
+function recordCampaignMilestones(player, msg, result, before) {
+  const after = campaigns._read(result.campaignId);
+  const events = [];
+  let narrationKind = ['campaign:start', 'campaign:advance'].includes(msg.t) ? 'episode-start' : null;
+  if (msg.t === 'campaign:start') {
+    const memberAccounts = campaigns.activeAccounts(after.id);
+    events.push({ id: after.id + ':enrolled', type: 'party_enrolled', memberAccounts },
+      { id: after.id + ':session:' + new Date().toISOString().slice(0, 10), type: 'session_started', memberAccounts });
+  }
+  if (before?.game?.phase !== 'combat' && after.game?.phase === 'combat') {
+    events.push({ id: after.id + ':first-encounter', type: 'first_encounter', assisted: null });
+    narrationKind = 'encounter-start';
+  }
+  for (const episodeId of after.game?.completedEpisodes || []) {
+    if (!before?.game?.completedEpisodes?.includes(episodeId)) {
+      events.push({ id: after.id + ':completed:' + episodeId, type: 'episode_completed', episodeIndex: after.game.episodeIndex });
+      narrationKind = 'episode-complete';
+    }
+  }
+  for (const event of events) {
+    try { pilot.metrics.recordEvent(player.account, { campaignId: after.id, ...event }); }
+    catch (error) {
+      if (!(error instanceof PilotError)) throw error;
+      console.error('[pilot] Optional metric not recorded:', error.code);
+    }
+  }
+  if (after.game) runtime.emit(() => {
+    const trigger = { campaignId: after.id, version: after.version, episodeIndex: after.game.episodeIndex };
+    narrator.invalidate(after.id, trigger);
+    if (narrationKind) narrator.schedule({ ...trigger, kind: narrationKind }).catch(error => {
+      if (!runtime.failed) console.error('[narration] Using authored fallback:', error.code || error.message);
+    });
+  });
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 const server = createServer(async (req, res) => {
   try {
-    let path = decodeURIComponent(new URL(req.url, 'http://local').pathname);
-    if (path === '/') path = '/index.html';
+    if (req.url.startsWith('/api/pilot/')) {
+      if (runtime.failed) { sendJson(res, 503, { code: 'STORAGE_UNAVAILABLE', error: 'Storage is unavailable.' }); return; }
+      if (await pilot.handleHttp(req, res)) return;
+    }
+    if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end('Method Not Allowed'); return; }
+    // Normalize before mapping the gated legacy entry point so encoded slashes
+    // or dot segments cannot resolve to the old index.html through the filesystem.
+    let path = posix.normalize(decodeURIComponent(new URL(req.url, 'http://local').pathname).replaceAll('\\', '/'));
+    if (path === '/' || path === '/index.html') path = '/campaign.html';
+    if (path === '/legacy.html') {
+      if (!legacyEnabled) { res.writeHead(404); res.end('Not Found'); return; }
+      path = '/index.html';
+    }
     const file = resolve(pub, '.' + path);
     if (!file.startsWith(pub + sep) || !(await stat(file)).isFile()) { res.writeHead(404); res.end('Not Found'); return; }
     const contents = await readFile(file);
     res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-    res.end(contents);
+    res.end(req.method === 'HEAD' ? undefined : contents);
   } catch { res.writeHead(404); res.end('Not Found'); }
 });
 const OFFLINE_REMOVABLE_PHASES = new Set(['prepare', 'ended', 'confirm']);
@@ -225,11 +349,12 @@ wss.on('connection', (ws, req) => {
         Object.assign(player, { ws, online: true, ip });
         ws.__pid = pid; players.set(pid, player);
         if (msg.rename && !player.account) player.name = name;
-        const room = rooms.roomOf(player);
-        runtime.resume(room);
+        const room = legacyEnabled ? rooms.roomOf(player) : null;
+        if (legacyEnabled) runtime.resume(room);
         room?.game?.notifyPresence?.(pid);
         hello(player);
         if (room) broadcastRoom(room);
+        for (const saved of campaigns.listAccount(player.account).campaigns) if (saved.active) broadcastCampaign(saved.id);
       });
     }).catch(error => {
       if (!runtime.failed) {
@@ -244,7 +369,7 @@ wss.on('connection', (ws, req) => {
       const p = players.get(pid);
       if (!p || p.ws !== ws) return;
       p.online = false; p.ws = null;
-      const room = rooms.roomOf(p);
+      const room = legacyEnabled ? rooms.roomOf(p) : null;
       if (room) {
         room.game?.notifyPresence?.(pid);
         broadcastRoom(room);
@@ -257,6 +382,7 @@ wss.on('connection', (ws, req) => {
           }).catch(() => {});
         }, OFFLINE_REMOVE_MS).unref();
       }
+      for (const saved of campaigns.listAccount(p.account).campaigns) if (saved.active) broadcastCampaign(saved.id);
       setTimeout(() => {
         runtime.run(() => {
           const current = players.get(pid);
@@ -268,7 +394,7 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => {});
 });
 setInterval(broadcastLobby, 5000).unref();
-setInterval(() => runtime.run(() => rooms.sweep()).catch(() => {}), 300e3).unref();
+if (legacyEnabled) setInterval(() => runtime.run(() => rooms.sweep()).catch(() => {}), 300e3).unref();
 process.on('SIGTERM', () => process.exit(0));
 process.on('SIGINT', () => process.exit(0));
 process.on('uncaughtException', error => runtime.fail(error));

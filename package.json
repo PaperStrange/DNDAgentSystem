@@ -2,7 +2,7 @@
   "name": "dnd-agent-system",
   "version": "1.0.0",
   "private": true,
-  "description": "AI主导的DND像素风WEB联机跑团游戏：5名玩家+12位AI DM人设，凡杜尔失落矿坑副本",
+  "description": "The Lantern Road: an original bilingual cooperative pixel fantasy campaign for 2–5 players",
   "type": "module",
   "main": "release/desktop/main.mjs",
   "scripts": {
@@ -24,7 +24,10 @@
     "setup-hooks": "git config core.hooksPath .githooks && chmod +x .githooks/pre-commit",
     "postinstall": "npm run setup-hooks",
     "test:browser": "node tools/reconstruction-ui-smoke.mjs",
-    "validate:content": "node tools/validate-map.mjs"
+    "validate:content": "node tools/validate-map.mjs",
+    "typecheck": "tsc -p tsconfig.campaign.json",
+    "test:campaign-browser": "node tools/campaign-ui-smoke.mjs",
+    "sim:campaign": "node tools/campaign-sim.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "^4.10.38",
@@ -37,7 +40,8 @@
     "@capacitor/ios": "^6.2.2",
     "electron": "^33.4.11",
     "electron-builder": "^25.1.8",
-    "playwright": "^1.49.1"
+    "playwright": "^1.49.1",
+    "typescript": "^5.9.3"
   },
   "allowScripts": {
     "electron@33.4.11": true

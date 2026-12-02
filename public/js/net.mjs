@@ -55,6 +55,7 @@ export class Net {
     this.name = session.name || '';
     this.onState = null; this.onHello = null; this.onKicked = null; this.onError = null; this.onEval = null; this.onBg = null;
     this.onAuthOk = null; this.onAuthError = null; this.onLogExport = null;
+    this.onCampaign = null; this.onCampaignLibrary = null;
     this.onIdentityChange = null;
     this.onCharacters = null; this.onRosterImport = null; // R1-33：账号角色列表 / 名册迁移回执
     this.characters = []; // R1-33：服务端下发的账号角色（s:hello.characters）
@@ -158,6 +159,20 @@ export class Net {
       } else if (msg.t === 's:roster-import') {
         if (msg.account && msg.account !== this.account) return;
         this.onRosterImport && this.onRosterImport(msg); // R1-33：名册迁移回执
+      } else if (msg.t === 's:campaign') {
+        if (msg.account !== undefined && msg.account !== this.account) return;
+        if (Number.isSafeInteger(msg.stateVersion)) {
+          if (msg.stateVersion < this.stateVersion) return;
+          this.stateVersion = msg.stateVersion;
+        }
+        this.onCampaign?.(msg.view);
+      } else if (msg.t === 's:campaign-library') {
+        if (msg.account !== undefined && msg.account !== this.account) return;
+        if (Number.isSafeInteger(msg.stateVersion)) {
+          if (msg.stateVersion < this.stateVersion) return;
+          this.stateVersion = msg.stateVersion;
+        }
+        this.onCampaignLibrary?.(msg.view);
       } else if (msg.t === 'pong') { /* noop */ }
     };
     ws.onclose = () => {

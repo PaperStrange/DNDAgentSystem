@@ -1,4 +1,21 @@
+import { validateCampaignAction } from '../public/shared/campaign-contract.mjs';
 export const PROTOCOL_VERSION = 1;
+const CAMPAIGN_FIELDS = {
+  'campaign:create': ['uiLocale', 'narrationLocale', 'pack'],
+  'campaign:join': ['code', 'uiLocale'],
+  'campaign:list': [],
+  'campaign:open': ['campaignId'],
+  'campaign:chronicle': ['campaignId'],
+  'campaign:preset': ['campaignId', 'presetId'],
+  'campaign:ready': ['campaignId', 'ready'],
+  'campaign:start': ['campaignId'],
+  'campaign:act': ['campaignId', 'action'],
+  'campaign:language': ['campaignId', 'uiLocale', 'narrationLocale'],
+  'campaign:level-confirm': ['campaignId'],
+  'campaign:advance': ['campaignId'],
+  'campaign:leave': ['campaignId'],
+  'campaign:kick': ['campaignId', 'memberId'],
+};
 const COMMANDS = new Set([
   'ping', 'roster:import', 'lobby:create', 'lobby:join',
   'room:leave', 'room:kick', 'room:charsheet', 'room:ready', 'room:mode', 'room:start',
@@ -7,6 +24,7 @@ const COMMANDS = new Set([
   'game:rest', 'game:interact', 'game:dialogue', 'game:claim', 'game:say', 'game:endturn',
   'game:autoplay', 'game:boss-vote', 'game:camp-rest', 'game:camp-buy', 'game:camp-leave',
   'game:speed', 'game:pause', 'game:eval', 'game:log-export', 'game:leave',
+  ...Object.keys(CAMPAIGN_FIELDS),
 ]);
 const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const id = value => typeof value === 'string' && /^[\w:.-]{1,128}$/.test(value);
@@ -44,6 +62,22 @@ export function validateCommand(msg) {
   if (msg.requestId !== undefined && (typeof msg.requestId !== 'string' || !/^[\w:.-]{1,128}$/.test(msg.requestId))) return 'INVALID_REQUEST_ID';
   if (msg.protocolVersion !== undefined && msg.t !== 'ping' && !msg.requestId) return 'MISSING_REQUEST_ID';
   if (msg.expectedStateVersion !== undefined && (!Number.isSafeInteger(msg.expectedStateVersion) || msg.expectedStateVersion < 0)) return 'INVALID_STATE_VERSION';
+  if (Object.hasOwn(CAMPAIGN_FIELDS, msg.t)) {
+    if (msg.protocolVersion !== PROTOCOL_VERSION) return 'UNSUPPORTED_PROTOCOL';
+    if (!id(msg.requestId)) return 'MISSING_REQUEST_ID';
+    const allowed = new Set(['t', 'protocolVersion', 'requestId', 'expectedStateVersion', ...CAMPAIGN_FIELDS[msg.t]]);
+    if (Object.keys(msg).some(key => !allowed.has(key))) return 'INVALID_PAYLOAD';
+    if (CAMPAIGN_FIELDS[msg.t].includes('campaignId') && (typeof msg.campaignId !== 'string' || !/^cmp_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(msg.campaignId))) return 'INVALID_IDENTIFIER';
+    for (const field of ['uiLocale', 'narrationLocale']) if (msg[field] !== undefined && !['en', 'zh-CN'].includes(msg[field])) return 'INVALID_LOCALE';
+    if (msg.t === 'campaign:create' && msg.pack !== undefined && msg.pack !== 'prologue') return 'INVALID_PACK';
+    if (msg.t === 'campaign:join' && (typeof msg.code !== 'string' || !/^[a-f0-9]{12}$/i.test(msg.code))) return 'INVALID_INVITE';
+    if (msg.t === 'campaign:preset' && !['fighter', 'rogue', 'cleric'].includes(msg.presetId)) return 'INVALID_PRESET';
+    if (msg.t === 'campaign:ready' && typeof msg.ready !== 'boolean') return 'INVALID_BOOLEAN';
+    if (msg.t === 'campaign:kick' && (typeof msg.memberId !== 'string' || !/^cm_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(msg.memberId))) return 'INVALID_IDENTIFIER';
+    if (msg.t === 'campaign:act' && !validateCampaignAction(msg.action)) return 'INVALID_ACTION';
+    if (msg.t === 'campaign:language' && msg.uiLocale === undefined && msg.narrationLocale === undefined) return 'INVALID_LOCALE';
+    return null;
+  }
   for (const key of ['targetEid', 'targetPid', 'characterId']) {
     if (msg[key] !== undefined && msg[key] !== null && !id(msg[key])) return 'INVALID_IDENTIFIER';
   }

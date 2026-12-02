@@ -1,5 +1,7 @@
 # Reconstruction implementation status
 
+> This document records the earlier foundation delivery at `7e27dfb`. The latest unfinished campaign implementation is preserved in the [Lantern Road checkpoint](../checkpoints/lantern-road-checkpoint.md), including verification evidence and the remaining work. Read that checkpoint first.
+
 This change implements the immediate engineering repairs and the first durable-server foundation from [the reconstruction plan](../plans/reconstruction-plan.md). It does **not** complete the six-milestone roadmap or establish SRD 5.2.1 conformance. Saves are explicitly tagged `legacy-prototype`; no existing character is silently converted to revised rules.
 
 ## Implemented

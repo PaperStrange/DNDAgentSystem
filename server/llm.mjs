@@ -118,7 +118,9 @@ async function execute(job) {
   // and reject reported token overages even if a provider ignores that limit.
   if (outputBytes > maxTokens * 4 || data?.usage?.completion_tokens > maxTokens) return null;
   increment('outputBytes', outputBytes);
-  return { text };
+  const validUsage = Number.isSafeInteger(data?.usage?.prompt_tokens) && data.usage.prompt_tokens >= 0 &&
+    Number.isSafeInteger(data?.usage?.completion_tokens) && data.usage.completion_tokens >= 0;
+  return { text, ...(job.includeUsage ? { usage: validUsage ? { inputTokens: data.usage.prompt_tokens, outputTokens: data.usage.completion_tokens } : null } : {}) };
 }
 
 function pump() {
@@ -138,7 +140,7 @@ function pump() {
   }
 }
 
-export function chat(messages, { temperature, timeoutMs, json = false, signal, maxTokens } = {}) {
+export function chat(messages, { temperature, timeoutMs, json = false, signal, maxTokens, includeUsage = false } = {}) {
   increment('requested');
   if (!llmAvailable()) { increment('disabled'); return Promise.resolve(null); }
   const cap = limits();
@@ -161,7 +163,7 @@ export function chat(messages, { temperature, timeoutMs, json = false, signal, m
         temperature: Number.isFinite(chosenTemperature) ? Math.max(0, Math.min(2, chosenTemperature)) : 0.8,
         ...(json ? { response_format: { type: 'json_object' } } : {}) },
       estimate: prepared.estimate, controller, maxResponseBytes: cap.maxResponseBytes,
-      maxTokens: outputLimit, settled: false,
+      maxTokens: outputLimit, includeUsage: includeUsage === true, settled: false,
       finish(result, outcome) {
         if (job.settled) return;
         job.settled = true;

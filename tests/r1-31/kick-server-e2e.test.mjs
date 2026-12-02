@@ -60,7 +60,7 @@ before(async () => {
   DATA_DIR = mkdtempSync(join(tmpdir(), 'r1-31-e2e-'));
   child = spawn(process.execPath, ['server/index.mjs'], {
     cwd: APP_ROOT,
-    env: { ...process.env, DND_PORT: String(PORT), DND_DATA_DIR: DATA_DIR, DND_OFFLINE: '1' },
+    env: { ...process.env, DND_ENABLE_LEGACY: '1', DND_PORT: String(PORT), DND_DATA_DIR: DATA_DIR, DND_OFFLINE: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', (d) => { serverLog += d.toString(); });

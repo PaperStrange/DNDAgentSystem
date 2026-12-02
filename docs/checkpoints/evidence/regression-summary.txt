@@ -1,0 +1,14 @@
+Final frozen checkpoint regression run
+
+✔ 2 players complete all four episodes with civic choice branch 0, durable restart, and exactly-once milestones (3353.412809ms)
+✔ 2 players complete all four episodes with civic choice branch 1, durable restart, and exactly-once milestones (2703.865858ms)
+✔ 5 players complete all four episodes with civic choice branch 0, durable restart, and exactly-once milestones (8696.828664ms)
+✔ 5 players complete all four episodes with civic choice branch 1, durable restart, and exactly-once milestones (7523.887541ms)
+ℹ tests 353
+ℹ suites 0
+ℹ pass 353
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22590.140241

@@ -14,7 +14,7 @@ const artifacts = resolve(process.env.DND_SHOTS_DIR || 'test-results/ui-smoke');
 await mkdir(artifacts, { recursive: true });
 let serverLog = '';
 const server = spawn(process.execPath, ['server/index.mjs'], {
-  env: { ...process.env, DND_PORT: String(port), DND_OFFLINE: '1', DND_SEED: '5', DND_DATA_DIR: data },
+  env: { ...process.env, DND_ENABLE_LEGACY: '1', DND_PORT: String(port), DND_OFFLINE: '1', DND_SEED: '5', DND_DATA_DIR: data },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 server.stdout.on('data', chunk => { serverLog = (serverLog + chunk).slice(-16000); });
@@ -35,7 +35,7 @@ let page;
 try {
   for (let i = 0; i < 100; i++) {
     if (server.exitCode !== null) throw new Error('Server stopped: ' + serverLog);
-    try { if ((await fetch(`http://127.0.0.1:${port}/`)).ok) break; } catch {}
+    try { if ((await fetch(`http://127.0.0.1:${port}/legacy.html`)).ok) break; } catch {}
     if (i === 99) throw new Error('Server did not start: ' + serverLog);
     await pause(100);
   }
@@ -55,7 +55,7 @@ try {
     page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(`http://127.0.0.1:${port}/`);
+    await page.goto(`http://127.0.0.1:${port}/legacy.html`);
     const account = 'ui_' + viewport.width + '_' + Date.now().toString(36);
     await signIn(page, account);
     const downloadPromise = page.waitForEvent('download');

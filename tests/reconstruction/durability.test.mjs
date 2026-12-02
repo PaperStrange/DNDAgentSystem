@@ -89,7 +89,7 @@ async function fixture(t) {
     assert.ok(!running(), 'Previous server must stop before restart');
     log = '';
     child = spawn(process.execPath, ['server/index.mjs'], {
-      cwd: root, env: { ...process.env, DND_PORT: String(port), DND_DATA_DIR: data, DND_OFFLINE: '1', DND_SEED: '7' },
+      cwd: root, env: { ...process.env, DND_ENABLE_LEGACY: '1', DND_PORT: String(port), DND_DATA_DIR: data, DND_OFFLINE: '1', DND_SEED: '7' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     await new Promise((resolve, reject) => {

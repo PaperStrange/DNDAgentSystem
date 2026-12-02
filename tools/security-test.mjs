@@ -5,7 +5,7 @@ import { WebSocket } from 'ws';
 const PORT = 3897;
 const server = spawn(process.execPath, ['server/index.mjs'], {
   cwd: process.cwd(),
-  env: { ...process.env, DND_PORT: String(PORT) },
+  env: { ...process.env, DND_ENABLE_LEGACY: '1', DND_PORT: String(PORT) },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));

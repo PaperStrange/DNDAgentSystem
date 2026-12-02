@@ -16,7 +16,7 @@ const fail = (m) => { failed = true; log('❌ ' + m); };
 
 const server = spawn(process.execPath, ['server/index.mjs'], {
   cwd: process.cwd(),
-  env: { ...process.env, DND_PORT: String(PORT), DND_SEED: '3', DND_OFFLINE: '1' },
+  env: { ...process.env, DND_ENABLE_LEGACY: '1', DND_PORT: String(PORT), DND_SEED: '3', DND_OFFLINE: '1' },
   stdio: ['ignore', 'ignore', 'inherit'],
 });
 

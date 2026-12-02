@@ -1,3 +1,5 @@
+> **Work-in-progress checkpoint — The Lantern Road:** implementation is paused at the user’s request. Resume from [the checkpoint](docs/checkpoints/lantern-road-checkpoint.md). The new campaign is unfinished; art design and core systems have equal acceptance priority. This is not a release-ready or fully validated SRD/paid-pilot build.
+
 # 🎲 骰与篝火 · AI DM 像素跑团（DNDAgentSystem）
 
 > Reconstruction is underway: [plan](docs/plans/reconstruction-plan.md), [implementation status](docs/reconstruction/implementation-status.md), and [durable-server operations](docs/reconstruction/operations.md). This branch delivers immediate repairs and a SQLite/protocol foundation; the SRD 5.2.1 rules, original bilingual campaign, art production and paid pilot remain roadmap work. Browser server requires **Node 22.13+**. Native packages are not yet verified with the new runtime.

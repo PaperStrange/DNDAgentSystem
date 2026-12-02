@@ -1,0 +1,174 @@
+{
+  "capturedAt": "2026-12-02T10:04:46.996Z",
+  "renderer": "Chromium Canvas2D",
+  "cases": [
+    {
+      "name": "camp",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "characters",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "encounter",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "walking-orchard",
+      "episode": "walking-orchard",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "rain-clockhouse",
+      "episode": "rain-clockhouse",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "sky-seed-vigil",
+      "episode": "sky-seed-vigil",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "creature-lineup",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "camp",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "characters",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "encounter",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "walking-orchard",
+      "episode": "walking-orchard",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "rain-clockhouse",
+      "episode": "rain-clockhouse",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "sky-seed-vigil",
+      "episode": "sky-seed-vigil",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "creature-lineup",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "camp",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "characters",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "encounter",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "walking-orchard",
+      "episode": "walking-orchard",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "rain-clockhouse",
+      "episode": "rain-clockhouse",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "sky-seed-vigil",
+      "episode": "sky-seed-vigil",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "creature-lineup",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    }
+  ]
+}

@@ -32,6 +32,8 @@ jobs:
         run: npm test
         env:
           DND_DATA_DIR: ${{ runner.temp }}/dnd-unit
+      - name: Checked shared campaign contracts
+        run: npm run typecheck
       - name: Campaign content validation
         run: npm run validate:content
       - name: Authentication journey
@@ -72,11 +74,15 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Desktop and mobile onboarding, accessibility and screen lifecycle
         run: npm run test:browser
+      - name: English and Chinese original campaign, multiplayer and visual checks
+        run: npm run test:campaign-browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: browser-smoke-evidence
-          path: test-results/ui-smoke/
+          path: |
+            test-results/ui-smoke/
+            test-results/campaign-ui/
           if-no-files-found: warn
           retention-days: 14
 
