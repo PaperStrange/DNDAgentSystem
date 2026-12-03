@@ -4,6 +4,8 @@ Updated 2026-12-03 for `codex/lantern-road-v2`. The [previous checkpoint](../che
 
 The original bilingual campaign is the default browser product. The old commercial-adventure prototype is disabled unless the operator explicitly sets `DND_ENABLE_LEGACY=1`; legacy characters and archives are never silently converted to the `srd-5.2.1` ruleset.
 
+Latest art iteration: an opt-in [playable comparison](../checkpoints/lantern-road-live-art-review.md) presents the same Reedwake encounter in four live renderers, including genuine 3D with a software fallback. It preserves the existing campaign and lets the user compare directions before production-art expansion. The latest full local suite passed **435/435**; the earlier milestone evidence below is retained with its original scope.
+
 ## Delivered systems
 
 | Area | Implemented behavior | Evidence / limits |

@@ -1,0 +1,1001 @@
+{
+  "recordedAt": "2026-12-03T17:19:23.446970+00:00",
+  "branch": "codex/lantern-road-v2",
+  "localRuntime": "Node 24.22.3",
+  "unitSuite": {
+    "passed": 435,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "elapsedSeconds": 92.6
+  },
+  "typecheck": "passed",
+  "focusedTests": 18,
+  "complianceSelfTests": 8,
+  "priorCampaignPresentationSeconds": 36,
+  "browserMatrix": {
+    "passed": true,
+    "elapsedSeconds": 143,
+    "cases": [
+      {
+        "mode": "webgl",
+        "passed": true,
+        "completedAt": "2026-12-03T17:17:21.069Z",
+        "elapsedSeconds": 70,
+        "styles": [
+          "pixel",
+          "storybook",
+          "diorama",
+          "tabletop"
+        ],
+        "threeRenderer": "webgl-three",
+        "authoritativeEngine": true,
+        "realWebGL": true,
+        "staticScreenshotSubstitutes": false,
+        "persistedGameChanges": false,
+        "apiRequests": 17,
+        "history": [
+          {
+            "cycle": 1,
+            "activeRenderers": 4,
+            "movementAccepted": true
+          },
+          {
+            "cycle": 2,
+            "activeRenderers": 4,
+            "movementAccepted": true
+          }
+        ],
+        "checks": [
+          "disabled-flag-denies-page-modules-and-api",
+          "synchronized:initial",
+          "four-renderer-pointer-grid-roundtrip",
+          "presentation-switches-are-read-only",
+          "select-rogue",
+          "synchronized:member-selection",
+          "select-fighter",
+          "reset",
+          "synchronized:reset-before-keyboard",
+          "keyboard-move",
+          "synchronized:keyboard-movement",
+          "move:13,5",
+          "move:13,5",
+          "move:13,5",
+          "real-attack",
+          "synchronized:attack-damage",
+          "end-turn",
+          "synchronized:next-turn",
+          "reset",
+          "synchronized:final-reset",
+          "synchronized:resize-390",
+          "synchronized:resize-320",
+          "synchronized:resize-1280",
+          "synchronized:lifecycle-final",
+          "synchronized:history-return-1",
+          "reset",
+          "move:2,9",
+          "synchronized:history-movement-1",
+          "synchronized:history-return-2",
+          "reset",
+          "move:2,9",
+          "synchronized:history-movement-2"
+        ],
+        "listenerAttribution": "Only axe frame-messenger handlers identified by exact function body and registration stack are excluded; all raw counts remain in the probe evidence.",
+        "baselineProbe": {
+          "pendingRaf": 0,
+          "scheduledRaf": 8,
+          "completedRaf": 8,
+          "globalListeners": [
+            {
+              "target": "document",
+              "type": "__playwright_mark_target__",
+              "count": 1
+            },
+            {
+              "target": "document",
+              "type": "__playwright_reset_targets__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_snapshotter_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "auxclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "click",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "contextmenu",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "dblclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "message",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousedown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousemove",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mouseup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pagehide",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pageshow",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerdown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "resize",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchcancel",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchend",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchstart",
+              "count": 1
+            }
+          ],
+          "nonAuditGlobalListeners": [
+            {
+              "target": "document",
+              "type": "__playwright_mark_target__",
+              "count": 1
+            },
+            {
+              "target": "document",
+              "type": "__playwright_reset_targets__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_snapshotter_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "auxclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "click",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "contextmenu",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "dblclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousedown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousemove",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mouseup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pagehide",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pageshow",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerdown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "resize",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchcancel",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchend",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchstart",
+              "count": 1
+            }
+          ],
+          "attributedAxeMessageListeners": 1
+        },
+        "finalProbe": {
+          "pendingRaf": 0,
+          "scheduledRaf": 406,
+          "completedRaf": 402,
+          "globalListeners": [
+            {
+              "target": "document",
+              "type": "__playwright_mark_target__",
+              "count": 1
+            },
+            {
+              "target": "document",
+              "type": "__playwright_reset_targets__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_snapshotter_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "auxclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "click",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "contextmenu",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "dblclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "message",
+              "count": 10
+            },
+            {
+              "target": "window",
+              "type": "mousedown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousemove",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mouseup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pagehide",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pageshow",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerdown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "resize",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchcancel",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchend",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchstart",
+              "count": 1
+            }
+          ],
+          "nonAuditGlobalListeners": [
+            {
+              "target": "document",
+              "type": "__playwright_mark_target__",
+              "count": 1
+            },
+            {
+              "target": "document",
+              "type": "__playwright_reset_targets__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_snapshotter_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "auxclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "click",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "contextmenu",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "dblclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousedown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousemove",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mouseup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pagehide",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pageshow",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerdown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "resize",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchcancel",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchend",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchstart",
+              "count": 1
+            }
+          ],
+          "attributedAxeMessageListeners": 10
+        },
+        "warnings": [
+          "[.WebGL-0x28cc009e8c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+          "[.WebGL-0x28cc009e8c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+          "[.WebGL-0x28cc009e8c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+          "[.WebGL-0x28cc009e8c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+        ]
+      },
+      {
+        "mode": "svg",
+        "passed": true,
+        "completedAt": "2026-12-03T17:18:29.834Z",
+        "elapsedSeconds": 65,
+        "styles": [
+          "pixel",
+          "storybook",
+          "diorama",
+          "tabletop"
+        ],
+        "threeRenderer": "svg-three",
+        "authoritativeEngine": true,
+        "realWebGL": false,
+        "staticScreenshotSubstitutes": false,
+        "persistedGameChanges": false,
+        "apiRequests": 17,
+        "history": [
+          {
+            "cycle": 1,
+            "activeRenderers": 4,
+            "movementAccepted": true
+          },
+          {
+            "cycle": 2,
+            "activeRenderers": 4,
+            "movementAccepted": true
+          }
+        ],
+        "checks": [
+          "disabled-flag-denies-page-modules-and-api",
+          "synchronized:initial",
+          "four-renderer-pointer-grid-roundtrip",
+          "presentation-switches-are-read-only",
+          "select-rogue",
+          "synchronized:member-selection",
+          "select-fighter",
+          "reset",
+          "synchronized:reset-before-keyboard",
+          "keyboard-move",
+          "synchronized:keyboard-movement",
+          "move:13,5",
+          "move:13,5",
+          "move:13,5",
+          "real-attack",
+          "synchronized:attack-damage",
+          "end-turn",
+          "synchronized:next-turn",
+          "reset",
+          "synchronized:final-reset",
+          "synchronized:resize-390",
+          "synchronized:resize-320",
+          "synchronized:resize-1280",
+          "synchronized:lifecycle-final",
+          "synchronized:history-return-1",
+          "reset",
+          "move:2,9",
+          "synchronized:history-movement-1",
+          "synchronized:history-return-2",
+          "reset",
+          "move:2,9",
+          "synchronized:history-movement-2"
+        ],
+        "listenerAttribution": "Only axe frame-messenger handlers identified by exact function body and registration stack are excluded; all raw counts remain in the probe evidence.",
+        "baselineProbe": {
+          "pendingRaf": 0,
+          "scheduledRaf": 9,
+          "completedRaf": 9,
+          "globalListeners": [
+            {
+              "target": "document",
+              "type": "__playwright_mark_target__",
+              "count": 1
+            },
+            {
+              "target": "document",
+              "type": "__playwright_reset_targets__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_snapshotter_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "auxclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "click",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "contextmenu",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "dblclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "message",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousedown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousemove",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mouseup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pagehide",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pageshow",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerdown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "resize",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchcancel",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchend",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchstart",
+              "count": 1
+            }
+          ],
+          "nonAuditGlobalListeners": [
+            {
+              "target": "document",
+              "type": "__playwright_mark_target__",
+              "count": 1
+            },
+            {
+              "target": "document",
+              "type": "__playwright_reset_targets__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_snapshotter_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "auxclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "click",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "contextmenu",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "dblclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousedown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousemove",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mouseup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pagehide",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pageshow",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerdown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "resize",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchcancel",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchend",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchstart",
+              "count": 1
+            }
+          ],
+          "attributedAxeMessageListeners": 1
+        },
+        "finalProbe": {
+          "pendingRaf": 0,
+          "scheduledRaf": 451,
+          "completedRaf": 451,
+          "globalListeners": [
+            {
+              "target": "document",
+              "type": "__playwright_mark_target__",
+              "count": 1
+            },
+            {
+              "target": "document",
+              "type": "__playwright_reset_targets__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_snapshotter_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "auxclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "click",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "contextmenu",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "dblclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "message",
+              "count": 10
+            },
+            {
+              "target": "window",
+              "type": "mousedown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousemove",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mouseup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pagehide",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pageshow",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerdown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "resize",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchcancel",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchend",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchstart",
+              "count": 1
+            }
+          ],
+          "nonAuditGlobalListeners": [
+            {
+              "target": "document",
+              "type": "__playwright_mark_target__",
+              "count": 1
+            },
+            {
+              "target": "document",
+              "type": "__playwright_reset_targets__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "__playwright_snapshotter_global_listeners_check__",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "auxclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "click",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "contextmenu",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "dblclick",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousedown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mousemove",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "mouseup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pagehide",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pageshow",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerdown",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "pointerup",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "resize",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchcancel",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchend",
+              "count": 1
+            },
+            {
+              "target": "window",
+              "type": "touchstart",
+              "count": 1
+            }
+          ],
+          "attributedAxeMessageListeners": 10
+        },
+        "warnings": []
+      }
+    ]
+  },
+  "manualSharedBrowser": {
+    "renderer": "svg-three",
+    "keyboardMove": {
+      "from": {
+        "x": 2,
+        "y": 10
+      },
+      "to": {
+        "x": 2,
+        "y": 9
+      },
+      "movementFeetAfter": 25
+    },
+    "fourSynchronizedViews": true,
+    "cameraRotation": true,
+    "deliveredAsLiveTab": true
+  },
+  "limits": [
+    "Art direction prototype awaiting user visual choice",
+    "Software 3D has simplified lighting and lower tessellation",
+    "No human playtest, performance fleet or production-art acceptance claim"
+  ]
+}

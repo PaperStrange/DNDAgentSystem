@@ -2,6 +2,8 @@
 
 Date: 2026-12-03. Branch: `codex/lantern-road-v2`.
 
+Latest presentation checkpoint: [four live renderers of the same playable scenario](lantern-road-live-art-review.md). The historical two-view evidence below predates that comparison.
+
 This branch continues the reconstruction from `a357321` while preserving `codex/lantern-road-checkpoint` and its draft PR #1. It is a reviewable development version, not a claim that the full roadmap or production art has been accepted. No merge or deployment is part of this checkpoint.
 
 ## Current product direction

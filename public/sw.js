@@ -1,10 +1,11 @@
 // The game requires a live server. Only public application files may be cached:
 // never accounts, campaign snapshots, purchase status, or authenticated requests.
-const CACHE = 'lantern-road-shell-v1';
+const CACHE = 'lantern-road-shell-v2';
 const SHELL = [
   '/', '/index.html', '/campaign.html', '/rules.html', '/manifest.webmanifest',
   '/css/campaign.css', '/js/net.mjs', '/js/identity-storage.mjs',
   '/js/campaign/app.mjs', '/js/campaign/ui.mjs', '/js/campaign/canvas.mjs', '/js/campaign/i18n.mjs',
+  '/js/campaign/storybook.mjs', '/js/campaign/diorama.mjs',
   '/js/campaign-art.mjs', '/js/campaign-tabletop.mjs', '/shared/campaign-content.mjs', '/shared/campaign-contract.mjs', '/shared/campaign-messages.mjs',
 ];
 const HTML = new Set(['/', '/index.html', '/campaign.html', '/rules.html']);
@@ -17,7 +18,8 @@ function keyFor(url) {
   return new Request(url.origin + url.pathname);
 }
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
+  // A failed upgrade must leave the previous working worker/cache active.
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys

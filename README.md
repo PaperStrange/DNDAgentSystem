@@ -6,6 +6,8 @@ This is the **v2 development branch, `codex/lantern-road-v2`**. The earlier chec
 
 During play, use **Menu → Choose your view** to switch between atmospheric pixel fantasy and illustrated tabletop. Outside play, use **Presentation** in the footer. The preference stays in this browser for the current account/server; party members can choose independently and switch without changing their campaign.
 
+For a playable art-direction comparison, start with `DND_ART_LAB=1 DND_OFFLINE=1 npm start` and open `/art-lab.html`. Pixel fantasy, painted storybook, a real 3D diorama and illustrated tabletop share one temporary Reedwake encounter: move, interact, fight and change turns in any view. Enlarge a style for precise play or compare all four together. Its preference applies only to this comparison; it does not change saved campaigns. See [live comparison and validation](docs/design/live-art-comparison.md).
+
 ## Run locally
 
 The browser server requires **Node 22.13+** for built-in SQLite. CI targets Node 22; current local verification uses Node 24. Native Electron/Capacitor packages are retained but are not verified for this runtime.
@@ -54,6 +56,7 @@ npm run auth
 node tools/security-test.mjs
 npm run test:browser            # retained prototype/browser lifecycle regressions
 npm run test:campaign-browser   # current original campaign browser journey
+npm run test:art-lab            # four live renderers over one temporary rules-engine scenario
 node tools/ci-gate/selftest.mjs
 ```
 

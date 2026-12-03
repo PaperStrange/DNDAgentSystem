@@ -21,10 +21,13 @@ import { CampaignService } from './campaign/service.mjs';
 import { createPilotService, pilotConfigFromEnv } from './pilot/service.mjs';
 import { PilotError, sendJson } from './pilot/common.mjs';
 import { createCampaignNarrator } from './campaign/narration.mjs';
+import { createArtLab } from './campaign/art-lab.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pub = resolve(root, 'public');
 const legacyEnabled = process.env.DND_ENABLE_LEGACY === '1';
+const artLabEnabled = process.env.DND_ART_LAB === '1';
+const artLab = artLabEnabled ? createArtLab() : null;
 mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
 const releaseLock = acquireServerLock();
 process.once('exit', releaseLock);
@@ -274,10 +277,17 @@ function recordOnlineCampaignSession(account, campaignId) {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 const campaignStaticFiles = new Set(['/campaign.html', '/rules.html', '/offline.html', '/manifest.webmanifest', '/sw.js',
   '/css/campaign.css', '/js/net.mjs', '/js/identity-storage.mjs', '/js/campaign-art.mjs', '/js/campaign-tabletop.mjs',
+  '/vendor/three/three.module.js', '/vendor/three/three.core.js',
+  '/vendor/three/addons/renderers/SVGRenderer.js', '/vendor/three/addons/renderers/Projector.js',
   '/shared/campaign-contract.mjs', '/shared/campaign-messages.mjs', '/shared/campaign-content.mjs']);
 const campaignStaticPath = path => campaignStaticFiles.has(path) || path.startsWith('/js/campaign/') || path.startsWith('/assets/campaign/');
+const artLabStaticPath = path => path === '/art-lab.html' || path === '/css/art-lab.css' || path.startsWith('/js/art-lab/');
 const server = createServer(async (req, res) => {
   try {
+    if (new URL(req.url, 'http://local').pathname === '/api/art-lab') {
+      if (!artLab) { sendJson(res, 404, { ok: false, code: 'NOT_FOUND', error: 'Not Found' }); return; }
+      await artLab.handleHttp(req, res); return;
+    }
     if (req.url.startsWith('/api/pilot/')) {
       if (runtime.failed) { sendJson(res, 503, { code: 'STORAGE_UNAVAILABLE', error: 'Storage is unavailable.' }); return; }
       if (await pilot.handleHttp(req, res)) return;
@@ -291,7 +301,9 @@ const server = createServer(async (req, res) => {
       if (!legacyEnabled) { res.writeHead(404); res.end('Not Found'); return; }
       path = '/index.html';
     }
-    if (!legacyEnabled && !campaignStaticPath(path)) { res.writeHead(404); res.end('Not Found'); return; }
+    if (artLabStaticPath(path) && !artLabEnabled || !legacyEnabled && !campaignStaticPath(path) && !(artLabEnabled && artLabStaticPath(path))) {
+      res.writeHead(404); res.end('Not Found'); return;
+    }
     const file = resolve(pub, '.' + path);
     if (!file.startsWith(pub + sep) || !(await stat(file)).isFile()) { res.writeHead(404); res.end('Not Found'); return; }
     const contents = await readFile(file);

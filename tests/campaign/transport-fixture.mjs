@@ -79,7 +79,7 @@ export async function fixture(t, env = {}) {
   const start = async overrides => {
     assert.ok(!running()); log = '';
     child = spawn(process.execPath, ['server/index.mjs'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: {
-      ...process.env, DND_ENABLE_LEGACY: '0', DND_PILOT_FREE: '0', DND_PAYMENTS_ENABLED: '0',
+      ...process.env, DND_ENABLE_LEGACY: '0', DND_ART_LAB: '0', DND_PILOT_FREE: '0', DND_PAYMENTS_ENABLED: '0',
       DND_STRIPE_SECRET_KEY: '', DND_STRIPE_PRICE_ID: '', DND_STRIPE_WEBHOOK_SECRET: '', DND_PUBLIC_ORIGIN: '',
       DND_LLM_KEY: '', DND_OFFLINE: '1', DND_SEED: '421', DND_PORT: String(port), DND_DATA_DIR: data, ...env, ...overrides,
     } });

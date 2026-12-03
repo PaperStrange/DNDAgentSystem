@@ -9,3 +9,5 @@ The illustrated tabletop option is an independent original vector/ink renderer i
 `lantern-road-key-art.png` is an original generated static panorama produced with OpenAI image_gen on 2026-12-02. It is a project asset, not part of the CC0 pack. Its manifest records the prompt brief, exact checksum, one generation attempt, and assistant visual inspection. Its finer illustration texture is not used as a tactical sprite atlas. Identity portraits continue to use gameplay sprites.
 
 `reference-scenes/*.png` are screenshots of the actual Canvas2D renderer, reproduced by `tools/render-campaign-art.mjs`. They contain both the CC0 source art and the authored rendering supplements described above.
+
+The live diorama uses Three.js 0.187.0, copyright the Three.js authors, under MIT. Core browser builds are unchanged; the SVGRenderer and Projector addons only rewrite their bare Three import for browser loading. The complete license and exact checksums are retained in `public/vendor/three/`; `tools/vendor-three.mjs` reproduces them from the locked npm package. Three.js is a rendering library, not an additional art-asset family.

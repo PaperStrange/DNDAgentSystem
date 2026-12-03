@@ -86,6 +86,28 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  art-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install Chromium for live renderer assertions
+        run: npx playwright install --with-deps chromium
+      - name: Four live renderers, shared actions, responsive controls and session isolation
+        run: npm run test:art-lab
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-art-comparison-evidence
+          path: test-results/art-lab/
+          if-no-files-found: warn
+          retention-days: 14
+
   compliance:
     runs-on: ubuntu-latest
     timeout-minutes: 5

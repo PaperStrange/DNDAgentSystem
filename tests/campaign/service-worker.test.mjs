@@ -4,18 +4,19 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
-function worker({ offline = false } = {}) {
+function worker({ offline = false, installFails = false } = {}) {
   const listeners = new Map(), responses = new Map(), deleted = [], fetched = [], writes = [];
+  let skippedWaiting = false;
   const normalize = request => typeof request === 'string' ? new URL(request, 'https://game.example').href : request.url;
   const cache = {
-    addAll: async () => {},
+    addAll: async () => { if (installFails) throw new Error('shell download failed'); },
     match: async request => responses.get(normalize(request)),
     put: async (request, response) => { writes.push(normalize(request)); responses.set(normalize(request), response); },
   };
   const self = { location: { origin: 'https://game.example' }, addEventListener: (type, fn) => listeners.set(type, fn),
-    skipWaiting: async () => {}, clients: { claim: async () => {} } };
+    skipWaiting: async () => { skippedWaiting = true; }, clients: { claim: async () => {} } };
   vm.runInNewContext(source, { self, URL, Request, Response,
-    caches: { open: async () => cache, keys: async () => ['dnd-shell-v3','lantern-road-shell-old','lantern-road-shell-v1','another-app'], delete: async key => deleted.push(key) },
+    caches: { open: async () => cache, keys: async () => ['dnd-shell-v3','lantern-road-shell-old','lantern-road-shell-v1','lantern-road-shell-v2','another-app'], delete: async key => deleted.push(key) },
     fetch: async request => {
       fetched.push(request.url);
       if (offline) throw new Error('offline');
@@ -31,7 +32,7 @@ function worker({ offline = false } = {}) {
     await Promise.all(pending);
     return result;
   }
-  return { listeners, responses, deleted, fetched, writes, dispatch };
+  return { listeners, responses, deleted, fetched, writes, dispatch, get skippedWaiting() { return skippedWaiting; } };
 }
 
 test('service worker never intercepts private, authenticated, cross-origin, or legacy requests', async () => {
@@ -39,6 +40,7 @@ test('service worker never intercepts private, authenticated, cross-origin, or l
   for (const request of [
     new Request('https://game.example/api/pilot/status?campaignId=private'),
     new Request('https://game.example/api/pilot/metrics'),
+    new Request('https://game.example/api/art-lab?sessionId=private'),
     new Request('https://game.example/ws'),
     new Request('https://other.example/campaign.html'),
     new Request('https://game.example/campaign.html', { headers: { authorization:'Bearer test-token' } }),
@@ -73,5 +75,17 @@ test('activation clears old product caches without deleting other applications',
   const w = worker(); let task;
   w.listeners.get('activate')({waitUntil:value=>{task=value;}});
   await task;
-  assert.deepEqual(w.deleted,['dnd-shell-v3','lantern-road-shell-old']);
+  assert.deepEqual(w.deleted,['dnd-shell-v3','lantern-road-shell-old','lantern-road-shell-v1']);
+});
+
+test('a failed shell upgrade rejects installation and keeps the working worker', async () => {
+  const w = worker({ installFails: true }); let task;
+  w.listeners.get('install')({ waitUntil: value => { task = value; } });
+  await assert.rejects(task, /shell download failed/);
+  assert.equal(w.skippedWaiting, false);
+  assert.deepEqual(w.deleted, []);
+  const healthy = worker();
+  healthy.listeners.get('install')({ waitUntil: value => { task = value; } });
+  await task;
+  assert.equal(healthy.skippedWaiting, true);
 });

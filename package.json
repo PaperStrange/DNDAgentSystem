@@ -27,10 +27,12 @@
     "validate:content": "node tools/validate-map.mjs",
     "typecheck": "tsc -p tsconfig.campaign.json",
     "test:campaign-browser": "node tools/campaign-ui-smoke.mjs",
+    "test:art-lab": "node tools/art-lab-smoke.mjs",
     "sim:campaign": "node tools/campaign-sim.mjs"
   },
   "dependencies": {
     "pdfjs-dist": "^4.10.38",
+    "three": "0.187.0",
     "ws": "^8.23.1"
   },
   "devDependencies": {
