@@ -17,7 +17,7 @@ test('default routes and protocol expose only the new campaign; legacy requires 
   for (const path of ['/js/app.mjs', '/css/style.css', '/shared/char-defs.mjs', '/assets/portraits/human.png', '/icons/icon-192.png', '/js/%61pp.mjs']) {
     assert.equal((await f.http(path)).status, 404, 'Disabled legacy asset: ' + path);
   }
-  for (const path of ['/js/net.mjs', '/js/identity-storage.mjs', '/js/campaign/app.mjs', '/shared/campaign-content.mjs', '/rules.html']) {
+  for (const path of ['/js/net.mjs', '/js/identity-storage.mjs', '/js/campaign/app.mjs', '/js/campaign-tabletop.mjs', '/shared/campaign-content.mjs', '/rules.html']) {
     assert.equal((await f.http(path)).status, 200, 'New campaign asset: ' + path);
   }
   assert.equal((await f.http('/index.html', { method: 'HEAD' })).headers.get('content-type'), 'text/html; charset=utf-8');

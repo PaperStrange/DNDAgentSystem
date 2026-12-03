@@ -273,7 +273,7 @@ function recordOnlineCampaignSession(account, campaignId) {
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 const campaignStaticFiles = new Set(['/campaign.html', '/rules.html', '/offline.html', '/manifest.webmanifest', '/sw.js',
-  '/css/campaign.css', '/js/net.mjs', '/js/identity-storage.mjs', '/js/campaign-art.mjs',
+  '/css/campaign.css', '/js/net.mjs', '/js/identity-storage.mjs', '/js/campaign-art.mjs', '/js/campaign-tabletop.mjs',
   '/shared/campaign-contract.mjs', '/shared/campaign-messages.mjs', '/shared/campaign-content.mjs']);
 const campaignStaticPath = path => campaignStaticFiles.has(path) || path.startsWith('/js/campaign/') || path.startsWith('/assets/campaign/');
 const server = createServer(async (req, res) => {

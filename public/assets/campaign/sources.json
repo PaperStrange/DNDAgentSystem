@@ -30,9 +30,22 @@
       "fixed SVG interface icon family",
       "scene layouts, lighting and palette composition",
       "seven original adventure creature silhouettes on a 16 pixel grid",
-      "ferry, living raft orchard, rain clockhouse, and sky seed vigil landmarks"
+      "ferry, living raft orchard, rain clockhouse, and sky seed vigil landmarks",
+      "six original civilian role silhouettes",
+      "six original story object silhouettes",
+      "matching authored sword, bow, and mace/holy-emblem equipment layers",
+      "shape-coded high-contrast target cues",
+      "original lantern seed app icon family",
+      "four distinct native-grid chapter compositions",
+      "independent illustrated tabletop vector terrain and circular role tokens",
+      "authored Reedwake shoreline, landing, skiff, work shelter and grove composition"
     ],
-    "source": "public/js/campaign-art.mjs"
+    "source": "public/js/campaign-art.mjs",
+    "additionalSources": [
+      "public/assets/campaign/icons/source.svg",
+      "public/assets/campaign/icons/favicon.svg",
+      "public/js/campaign-tabletop.mjs"
+    ]
   },
   "aiGenerated": [
     {

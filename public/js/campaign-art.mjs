@@ -1,5 +1,6 @@
 // Lantern Road art: unchanged CC0 DungeonTileset II pixels on their native grid,
 // with a small authored outdoor vocabulary. Provenance: /assets/campaign/sources.json.
+export { drawTabletopTile, drawTabletopActor, drawTabletopPortrait, drawTabletopScene, drawTabletopMapScenery } from './campaign-tabletop.mjs';
 export const ART = Object.freeze({
   atlas: '/assets/campaign/0x72/atlas.png',
   keyArt: '/assets/campaign/lantern-road-key-art.png',
@@ -31,6 +32,16 @@ export const ACTOR_STYLES = Object.freeze({
 });
 export const TILE_IDS = Object.freeze(['wall', 'grass', 'floor', 'water', 'bridge', 'tree', 'door', 'stairs', 'crate', 'chest', 'lantern', 'campfire', 'ruins', 'beacon', 'tent', 'rubble', 'orchard', 'clock', 'seed', 'reeds', 'waypost']);
 export const MONSTER_IDS = Object.freeze(['wickling', 'bramble_knot', 'amber_beetle', 'brass_measure', 'rain_mote', 'gale_ribbon', 'spindle_sentinel']);
+export const NPC_STYLES = Object.freeze({
+  keeper: { coat: '#ac8554', shadow: '#67543d', skin: '#d4a781', hair: '#bbb79b' },
+  grower: { coat: '#90a06b', shadow: '#4a6950', skin: '#bf8a65', hair: '#493b31' },
+  rafter: { coat: '#739bac', shadow: '#3f667b', skin: '#d7ad83', hair: '#6b4e37' },
+  scholar: { coat: '#b8a6a1', shadow: '#6f6475', skin: '#b78062', hair: '#d1c7a7' },
+  mender: { coat: '#ac8b9b', shadow: '#6a566a', skin: '#d4ab83', hair: '#544537' },
+  warden: { coat: '#bb8561', shadow: '#765841', skin: '#a87555', hair: '#3b3731' },
+});
+export const PROP_IDS = Object.freeze(['brazier','watermarks','root-braid','signal-drum','valve','night-window','ladder','handholds']);
+export const TARGET_COLORS = Object.freeze({ player: '#c1e2cf', monster: '#ffc48b', npc: '#f3dda4', interact: '#9fdaed', selected: '#fff4cd', shadow: '#101a21' });
 export const EPISODE_ART = Object.freeze({
   'crossing-light': { landmark: 'ferry', accent: '#f0bc62', focalPoint: '7% 65%' },
   'walking-orchard': { landmark: 'orchard', accent: '#b6bd76', focalPoint: '38% 65%' },
@@ -83,6 +94,16 @@ function pixelTile(ctx, id, x, y, size, time = 0) {
       p('#515e5c',0,0,16,16); p('#66736e',2,4,9,6); p('#7b8375',3,4,5,1); p('#424f51',1,14,14,2);
       p('#92a181',variant%13,7,2,1); p('#71826a',11,10,3,2);
       break;
+    case 'paving':
+      p('#45575f',0,0,16,16);
+      for(let row=0;row<4;row++) { p('#31444e',0,row*4+3,16,1); for(let col=0;col<3;col++) p('#31444e',(col*8+(row%2)*4)%16,row*4,1,3); }
+      p('#6b7b79',2+(variant%2)*8,1+(variant%3)*4,5,1); break;
+    case 'civic-wall':
+      p('#2c414b',0,0,16,16);
+      for(let row=0;row<3;row++) for(let col=0;col<3;col++) { const bx=(col*8+(row%2)*4)%16; p('#5b6c71',bx,row*5,7,4); p('#83908a',bx,row*5,7,1); }
+      p('#253a45',0,15,16,1); break;
+    case 'cliff':
+      p('#293d4a',0,0,16,16); p('#566a71',1,3,11,10); p('#71817f',2,2,9,2); p('#465c66',10,6,6,9); p('#84938a',11,5,4,1); p('#223946',2,13,8,3); p('#99a48c',3,4,3,1); break;
     case 'water':
       p(PALETTE.water, 0, 0, 16, 16);
       p(PALETTE.waterLight, 2 + ((variant + Math.floor(time / 900)) % 4), 4, 6, 1);
@@ -94,13 +115,16 @@ function pixelTile(ctx, id, x, y, size, time = 0) {
       for (let i = 1; i < 15; i += 3) { p(PALETTE.woodLight, 0, i, 16, 1); p('#41362e', 0, i + 2, 16, 1); }
       p('#b3976c', 1, 0, 1, 16); p('#b3976c', 14, 0, 1, 16);
       break;
-    case 'tree':
+    case 'tree': {
+      const lean=variant%3-1, crown=variant%2;
       pixelTile(ctx, 'grass', x, y, size, time);
-      p(PALETTE.wood, 7, 8, 3, 8); p(PALETTE.woodLight, 7, 9, 1, 7);
-      p('#213d35', 2, 5, 12, 8); p('#2c5140', 1, 4, 14, 5);
-      p('#3e624a', 3, 1, 10, 8); p('#486d51', 5, 0, 6, 5);
-      p('#5c7a56', 4, 3, 3, 2); p('#5c7a56', 8, 1, 2, 1);
+      p(PALETTE.wood, 7+lean, 8, 3, 8); p(PALETTE.woodLight, 7+lean, 9, 1, 7);
+      p('#213d35', 2+lean, 5+crown, 12, 7-crown); p('#2c5140', 1+lean, 4+crown, 14, 5);
+      p(variant%3?'#3e624a':'#405d4d', 3+lean, 1+crown, 10, 8); p('#486d51', 5+lean, crown, 6, 5);
+      p('#5c7a56', 4+lean, 3+crown, 3, 2); p('#5c7a56', 8+lean, 1+crown, 2, 1);
+      if(variant%4===0) p('#2d4a3b',3,8,4,2);
       break;
+    }
     case 'crate':
       p('#392e28', 1, 3, 14, 12); p('#75543c', 1, 1, 14, 12);
       p('#ac8353', 2, 2, 12, 2); p('#4b382b', 4, 4, 1, 8); p('#4b382b', 10, 4, 1, 8);
@@ -159,6 +183,29 @@ function pixelTile(ctx, id, x, y, size, time = 0) {
       p('#bba275', 2, 4, 11, 3); p('#bba275', 4, 9, 11, 3); p('#665743', 3, 6, 9, 1); p('#665743', 5, 11, 9, 1);
       p('#e9c980', 10, 4, 2, 2); p('#e9c980', 5, 9, 2, 2);
       break;
+    case 'brazier':
+      p('#37454c',2,7,12,5); p('#6d7b7b',2,7,12,2); p('#b1b5a0',3,7,10,1);
+      p('#6d7b7b',4,12,2,4); p('#6d7b7b',10,12,2,4); p('#dca74e',5,5,6,3); p('#fff0c9',7,3,2,5); break;
+    case 'watermarks':
+      p('#4c5048',5,1,7,15); p('#9b9b79',6,1,5,15); p('#c5bf98',6,1,1,15);
+      for(let i=4;i<14;i+=3) p('#455350',7,i,i%2?3:2,1); p('#dde0c0',7,2,3,1); break;
+    case 'root-braid':
+      for(let i=0;i<4;i++) { p('#6c7950',1+i*3,3+i%2,2,11); p('#b2a16b',2+i*3,2+i%2,1,11); }
+      p('#d8c48c',1,6,14,2); p('#7a6444',3,7,2,4); p('#d8c48c',1,11,14,1); p('#a1b47c',2,1,3,2); p('#a1b47c',11,13,3,2); break;
+    case 'signal-drum':
+      p('#745b3d',3,4,10,10); p('#d8ac67',2,3,12,3); p('#e7cd94',3,3,10,1); p('#d8ac67',2,12,12,2);
+      p('#a5824d',5,6,1,6); p('#a5824d',10,6,1,6); p('#607b86',13,1,2,10); p('#d6ba7c',12,1,4,2); break;
+    case 'valve':
+      p('#425967',0,7,16,4); p('#819993',0,7,16,1); p('#bc995d',4,2,8,12); p('#bc995d',2,4,12,8);
+      p('#2b454f',4,4,8,8); p('#e2bd76',7,3,2,10); p('#e2bd76',3,7,10,2); p('#fae1a2',7,7,2,2); break;
+    case 'night-window':
+      p('#586972',2,2,12,14); p('#8a9791',3,1,10,15); p('#172c43',4,3,8,12); p('#3d657d',5,4,6,10);
+      p('#dfe2c1',9,5,2,2); p('#172c43',10,4,2,2); p('#c1c7a1',6,10,1,1); p('#cbb991',3,14,10,2); break;
+    case 'ladder':
+      p('#4b4133',3,0,2,16);p('#4b4133',11,0,2,16);p('#d1ac72',4,0,1,16);p('#d1ac72',12,0,1,16);
+      for(let yy=2;yy<16;yy+=4){p('#a68b62',4,yy,8,2);p('#ead49d',4,yy,8,1);}break;
+    case 'handholds':
+      p('#3f5260',1,0,14,16);for(const[hx,hy]of [[3,2],[9,6],[4,11]]){p('#82938e',hx,hy,4,3);p('#c2c6a5',hx,hy,4,1);p('#253c47',hx,hy+3,4,1);}break;
     default:
       p(PALETTE.earth, 0, 0, 16, 16);
       p(PALETTE.earthLight, variant % 11, (variant >>> 4) % 14, 3, 1);
@@ -170,10 +217,11 @@ export function drawTile(ctx, id, x, y, size = 32, { time = 0, reducedMotion = f
   if (![x, y, size].every(Number.isFinite) || size <= 0) return;
   ctx.imageSmoothingEnabled = false;
   const t = reducedMotion ? 0 : time;
+  if(episode==='rain-clockhouse' && (id==='floor'||id==='wall')) { pixelTile(ctx,id==='floor'?'paving':'civic-wall',x,y,size,t); return; }
   // Outdoor episodes retain their original civic/landscape identity in play.
   if (episode && episode !== 'rain-clockhouse' && id === 'floor') { pixelTile(ctx, episode === 'sky-seed-vigil' ? 'highland' : 'meadow', x, y, size, t); return; }
   if (episode && episode !== 'rain-clockhouse' && id === 'wall') {
-    pixelTile(ctx, episode === 'walking-orchard' ? 'orchard' : episode === 'sky-seed-vigil' ? 'rubble' : 'tree', x, y, size, t); return;
+    pixelTile(ctx, episode === 'walking-orchard' ? 'orchard' : episode === 'sky-seed-vigil' ? 'cliff' : 'tree', x, y, size, t); return;
   }
   if (id === 'floor' && sprite(ctx, ['floor', 'floor2', 'floor3'][hash(x, y) % 3], x, y, size)) return;
   if (id === 'wall' && sprite(ctx, 'wall', x, y, size)) return;
@@ -226,9 +274,38 @@ function creature(ctx, id, x, y, scale, frame) {
   }
 }
 
+// The same authored equipment layer accompanies the unchanged source sprite
+// in the map and portrait. It makes class identity visible beyond plume color.
+function equipment(ctx,preset,x,y,scale) {
+  const p=(c,px,py,w,h)=>rect(ctx,c,x+px*scale,y+py*scale,w*scale,h*scale);
+  if(preset==='fighter') {
+    p('#1d3039',0,12,3,14); p('#b5d0cb',1,12,1,10); p('#edf0d4',1,12,1,4); p('#c6a167',0,22,3,1); p('#85684c',1,23,1,3);
+  } else if(preset==='cleric') {
+    p('#26353a',0,12,4,14); p('#dec98f',1,13,2,4); p('#f5e5b6',0,14,4,2); p('#aa8b5f',1,17,1,8);
+    p('#405f67',8,12,5,8); p('#f3e1a9',10,13,1,6); p('#f3e1a9',8,15,5,1);
+  } else if(preset==='rogue') {
+    p('#182b31',0,6,4,15); p('#ac8a58',2,7,1,3); p('#c9a970',1,10,1,7); p('#ac8a58',2,17,1,3); p('#ddd1a5',3,8,1,11);
+  }
+}
+
 export function drawActor(ctx, { kind = 'player', preset = 'fighter', frame = 0, facing = 1, dead = false } = {}, x, y, size = 32) {
   if (![x, y, size].every(Number.isFinite) || size <= 0) return;
   ctx.imageSmoothingEnabled = false;
+  if (kind === 'npc' && Object.hasOwn(NPC_STYLES,preset)) {
+    const scale = Math.max(1,Math.floor(size/16));
+    const dx = Math.round(x+(size-16*scale)/2), dy = Math.round(y+size-24*scale);
+    const style=NPC_STYLES[preset];
+    const p=(c,px,py,w,h)=>rect(ctx,c,dx+px*scale,dy+py*scale,w*scale,h*scale);
+    p('#15252a',4,21,9,3); p(style.shadow,4,12,9,10); p(style.coat,5,11,7,9); p(style.skin,5,5,7,7); p(style.hair,4,3,8,4); p(style.hair,4,6,2,4);
+    p('#273b40',9,8,1,1); p('#e7c6a0',7,11,3,1); p('#443e36',5,21,2,3); p('#443e36',10,21,2,3);
+    if(preset==='grower') { p('#c3ad70',2,3,12,2); p('#e2ce95',5,1,7,2); p('#6a7955',11,14,4,7); p('#d6b262',12,14,2,3); }
+    else if(preset==='rafter') { p('#7195a1',4,2,8,3); p('#aec4bc',4,4,8,1); p('#d2b77e',1,6,1,17); p('#ac8952',0,5,3,4); }
+    else if(preset==='scholar') { p('#cfc9ad',5,3,7,4); p('#364b52',5,13,8,7); p('#c9b47c',6,13,6,6); p('#f2dc9d',8,13,1,6); }
+    else if(preset==='mender') { p('#d1bca4',7,14,4,7); p('#dbe0c3',3,14,3,1); p('#dbe0c3',3,16,3,1); p('#8a745c',4,13,1,5); }
+    else if(preset==='warden') { p('#aab09a',3,10,5,3); p('#d8c28b',14,4,1,20); p('#f0d494',13,3,3,3); }
+    else { p('#dfcca2',6,13,5,8); p('#a78754',12,15,3,4); p('#f6dc9c',13,16,1,2); }
+    return;
+  }
   if (kind === 'monster' && MONSTER_IDS.includes(preset)) {
     const scale = Math.max(1, Math.floor(size / 16));
     ctx.save(); ctx.globalAlpha = dead ? .45 : 1;
@@ -247,6 +324,7 @@ export function drawActor(ctx, { kind = 'player', preset = 'fighter', frame = 0,
   rect(ctx, '#10192188', x + size * .2, y + size * .8, size * .6, Math.max(2, size / 8));
   if (facing < 0) { ctx.translate(dx + w, 0); ctx.scale(-1, 1); }
   const drawn = sprite(ctx, name, facing < 0 ? 0 : dx, dy, w, frame);
+  if(drawn && Object.hasOwn(ACTOR_STYLES,name)) equipment(ctx,name,facing<0?0:dx,dy,scale);
   if (!drawn) {
     const color = ACTOR_STYLES[preset]?.color || PALETTE.red;
     rect(ctx, color, x + size / 4, y + size / 4, size / 2, size * 3 / 4);
@@ -267,7 +345,8 @@ export function drawPortrait(ctx, preset, x, y, size = 128) {
   const width = native[2] * scale;
   const height = native[3] * scale;
   const px = x + (size - width) / 2, py = y + (size - height) / 2;
-  if (!sprite(ctx, preset, px, py, width)) drawActor(ctx, { preset }, x + size / 3, y + size / 3, size / 3);
+  if (sprite(ctx,preset,px,py,width)) equipment(ctx,preset,Math.round(px),Math.round(py),scale);
+  else drawActor(ctx, { preset }, x + size / 3, y + size / 3, size / 3);
 }
 
 function light(ctx, x, y, radius, color, strength = .5) {
@@ -314,6 +393,203 @@ export function drawLandmark(ctx, id, x, y, size = 64) {
   }
 }
 
+// Role cues have a dark keyline and distinct shapes, so neither terrain color
+// nor color vision alone determines whether a target can be understood.
+export function drawTargetCue(ctx, { kind = 'interact', selected = false, active = false, resolved = false } = {}, x, y, size = 32) {
+  if (![x,y,size].every(Number.isFinite) || size <= 0) return;
+  const unit = Math.max(1,Math.floor(size/16));
+  const p=(c,px,py,w,h)=>rect(ctx,c,x+px*size/16,y+py*size/16,w*unit,h*unit);
+  const color = TARGET_COLORS[kind] || TARGET_COLORS.interact;
+  ctx.save(); ctx.globalAlpha = resolved ? .65 : 1;
+  p(TARGET_COLORS.shadow,5,12,7,4);
+  if (kind === 'monster') { p(color,6,13,1,1); p(color,10,13,1,1); p(color,7,14,3,1); }
+  else if (kind === 'npc') { p(color,6,13,5,2); p(TARGET_COLORS.shadow,7,13,1,1); p(TARGET_COLORS.shadow,9,13,1,1); p(color,7,15,1,1); }
+  else if (kind === 'player') { p(color,6,13,1,2); p(color,8,12,1,3); p(color,10,13,1,2); }
+  else { p(color,8,12,1,1); p(color,7,13,3,1); p(color,8,14,1,1); }
+  ctx.restore();
+  if (selected || active) {
+    for(const [cx,cy,dx,dy] of [[1,1,1,1],[15,1,-1,1],[1,15,1,-1],[15,15,-1,-1]]) {
+      const px=x+cx*size/16, py=y+cy*size/16, length=Math.max(4,Math.round(size*.23));
+      rect(ctx,TARGET_COLORS.shadow,px+(dx<0?-length:0)-unit,py-unit,length+unit*2,unit*3);
+      rect(ctx,TARGET_COLORS.shadow,px-unit,py+(dy<0?-length:0)-unit,unit*3,length+unit*2);
+      rect(ctx,selected?TARGET_COLORS.selected:color,px+(dx<0?-length:0),py,length,unit);
+      rect(ctx,selected?TARGET_COLORS.selected:color,px,py+(dy<0?-length:0),unit,length);
+    }
+  }
+}
+
+const SCENERY = Object.freeze({
+  'crossing-light': [{ art:'waypost',x:4,y:5,w:1,h:1,kind:'tile' }],
+  'walking-orchard': [{ art:'orchard',x:4,y:2,w:2,h:2,kind:'landmark' },{ art:'orchard',x:18,y:2,w:2,h:2,kind:'landmark' },{ art:'orchard',x:18,y:12,w:2,h:2,kind:'landmark' }],
+  'rain-clockhouse': [{ art:'clock',x:8,y:3,w:1,h:1,kind:'tile' },{ art:'clock',x:16,y:3,w:1,h:1,kind:'tile' },{ art:'night-window',x:12,y:0,w:1,h:1,kind:'tile' },{ art:'valve',x:8,y:10,w:1,h:1,kind:'tile' }],
+  'sky-seed-vigil': [{ art:'vigil',x:7,y:6,w:4,h:4,kind:'landmark' },{ art:'vigil',x:17,y:6,w:4,h:4,kind:'landmark' },{ art:'seed',x:13,y:2,w:1,h:1,kind:'tile' }],
+});
+export function getEpisodeScenery(episode, rows) {
+  return (Object.hasOwn(SCENERY,episode)?SCENERY[episode]:[]).filter(item => {
+    for(let y=item.y;y<item.y+item.h;y++) for(let x=item.x;x<item.x+item.w;x++) if(rows[y]?.[x]!=='#') return false;
+    return true;
+  }).map(item=>({...item}));
+}
+export function drawMapScenery(ctx,{episode,rows,tileSize=32}={}) {
+  if(episode==='crossing-light') drawReedwakeScene(ctx,{rows,tileSize});
+  const items=getEpisodeScenery(episode,rows || []);
+  for(const item of items) {
+    if(item.kind==='landmark') drawLandmark(ctx,item.art,item.x*tileSize,item.y*tileSize,item.w*tileSize);
+    else drawTile(ctx,item.art,item.x*tileSize,item.y*tileSize,tileSize,{reducedMotion:true});
+  }
+  return items.length;
+}
+
+// An authored composition for the actual Reedwake terrain. This adds ground
+// treatment to traversable cells and puts opaque scenery only on blocked cells.
+// The guards deliberately skip features if a future content map changes.
+export function drawReedwakeScene(ctx,{rows=[],tileSize=32}={}) {
+  const unit=tileSize/16;
+  const p=(c,x,y,w,h)=>rect(ctx,c,x*unit,y*unit,w*unit,h*unit);
+  const is=(x,y,chars)=>typeof rows[y]?.[x]==='string' && chars.includes(rows[y][x]);
+  const area=(x,y,w,h,chars)=>{for(let yy=y;yy<y+h;yy++) for(let xx=x;xx<x+w;xx++) if(!is(xx,yy,chars))return false;return true;};
+  if(rows.length<3 || !Number.isFinite(unit) || unit<=0)return;
+  const pathAt=(x,y)=>is(x,y,'.')&&((x===9&&y>=3&&y<=10)||(y===5&&x>=5&&x<=9)||(y===10&&x>=3&&x<=9)||(y===3&&x>=11&&x<=18));
+  // Quiet grass and dirt connect the camp to the bank. This is ground texture,
+  // never a new wall, tree, or prop on an open cell.
+  for(let y=1;y<rows.length-1;y++) for(let x=1;x<rows[y].length-1;x++) if(is(x,y,'.')) {
+    drawTile(ctx,'grass',x*tileSize,y*tileSize,tileSize);
+    if(pathAt(x,y)) {
+      p('#6f7056',x*16,y*16,16,16);
+      if(!pathAt(x-1,y))p('#526248',x*16,y*16,2,16);
+      if(!pathAt(x+1,y))p('#526248',x*16+14,y*16,2,16);
+      if(!pathAt(x,y-1))p('#526248',x*16,y*16,16,2);
+      if(!pathAt(x,y+1))p('#526248',x*16,y*16+14,16,2);
+      if(hash(x,y)%3===0)p('#94906e',x*16+4+(hash(x,y)%4),y*16+5,3,1);
+    }
+  }
+  for(let yy=147;yy<190;yy++) {
+    const half=Math.floor(37*Math.sqrt(Math.max(0,1-((yy-168)/22)**2)));
+    let start=null;
+    for(let xx=88-half;xx<=89+half;xx++) {
+      const inside=xx<=88+half&&is(Math.floor(xx/16),Math.floor(yy/16),'.');
+      if(inside&&start===null)start=xx;
+      if(!inside&&start!==null){p('#62654c',start,yy,xx-start,1);start=null;}
+    }
+  }
+  // A continuous, subtly varying bank silhouette follows real water cells.
+  for(let y=0;y<rows.length;y++) for(let x=0;x<rows[y].length;x++) if(is(x,y,'~')) {
+    p('#233c50',x*16,y*16,16,16);
+    for(let n=0;n<16;n+=2) {
+      const bend=(Math.floor((y*16+n)/6)%3);
+      if(is(x-1,y,'.#')) {
+        p('#566b56',x*16,y*16+n,1+bend,2); p('#8c9974',x*16+bend,y*16+n,1,2);
+        p('#729c9b',x*16+bend+1,y*16+n,1,1);
+      }
+      if(is(x+1,y,'.#')) {
+        p('#49664f',x*16+14-bend,y*16+n,2+bend,2); p('#8c9974',x*16+14-bend,y*16+n,1,2);
+        p('#729c9b',x*16+13-bend,y*16+n,1,1);
+      }
+    }
+    p('#3e6376',x*16+5+(y%3),y*16+5,5,1); p('#34576b',x*16+5,y*16+13,4,1);
+  }
+  // Timber ground leads continuously from the existing bridges and landing.
+  for(const y of [3,5,9]) for(let x=8;x<=18;x++) {
+    const landing=y===3&&x>=11, approach=(y===5||y===9)&&x>=9&&x<=11;
+    if((landing||approach)&&is(x,y,'.=')) {
+      p('#70563e',x*16,y*16+3,16,11);
+      for(let plank=0;plank<4;plank++) { p('#ad8b59',x*16+plank*4,y*16+3,3,10); p('#806443',x*16+plank*4,y*16+4,2,9); }
+      p('#c1a775',x*16,y*16+3,16,1); p('#413c31',x*16,y*16+14,16,2);
+    }
+  }
+  // A narrow skiff sits lengthwise in three blocked water cells, never on grass.
+  if(area(10,1,1,3,'~')) {
+    p('#132935',162,21,12,39); p('#76573a',164,20,7,2); p('#9d7548',162,22,11,34); p('#8b643f',164,56,7,4);
+    p('#d0a869',162,24,1,30); p('#d0a869',172,24,1,30); p('#4c4433',164,25,7,29);
+    for(const y of [30,40,50]) { p('#ad8651',164,y,7,2); p('#d5b67c',164,y,7,1); }
+    p('#c2aa75',174,26,1,26); p('#e0c996',173,27,3,5);
+    p('#d4c193',173,39,3,1); p('#d4c193',175,39,1,10);
+  }
+  // The blocked grove beside the keeper becomes a work shelter, not a misplaced
+  // ferry. All opaque canopy/posts/barrels stay inside the original # footprint.
+  if(area(6,2,3,2,'#')) {
+    p('#293e35',96,32,48,32); p('#805f42',98,34,44,9); p('#ad8758',101,33,38,4); p('#c2a373',105,32,30,2);
+    p('#584d38',98,43,44,3); p('#c0a173',100,45,2,18); p('#c0a173',138,45,2,18);
+    p('#6e674a',103,46,34,15); p('#a18d5f',104,50,31,2); p('#c4ab76',105,51,1,10); p('#c4ab76',132,51,1,10);
+    for(const bx of [111,122]) { p('#614a36',bx,54,8,8); p('#a48151',bx+1,54,6,7); p('#473f31',bx,56,8,1); p('#473f31',bx,60,8,1); }
+  }
+  // Hand-placed overlapping crowns form two groves instead of independent
+  // square tree stamps. Every painted run is clipped to actual blocked cells.
+  const crown=(cx,cy,r,color)=>{
+    for(let yy=Math.ceil(cy-r);yy<=Math.floor(cy+r);yy++) {
+      const half=Math.floor(Math.sqrt(Math.max(0,r*r-(yy-cy)**2)));
+      let start=null;
+      for(let xx=cx-half;xx<=cx+half+1;xx++) {
+        const inside=xx<=cx+half && is(Math.floor(xx/16),Math.floor(yy/16),'#');
+        if(inside && start===null)start=xx;
+        if(!inside && start!==null) { p(color,start,yy,xx-start,1); start=null; }
+      }
+    }
+  };
+  for(const [gx,gy,gw,gh] of [[2,5,4,2],[14,8,3,2]]) if(area(gx,gy,gw,gh,'#')) p('#283f32',gx*16,gy*16,gw*16,gh*16);
+  const crowns=[[40,88,10],[56,86,11],[72,92,12],[89,85,9],[48,105,10],[82,104,11],[234,135,10],[250,132,11],[264,139,10],[238,153,9],[257,151,12]];
+  for(const [index,[cx,cy,r]] of crowns.entries()) {
+    crown(cx,cy+3,r,'#1e3c2e'); crown(cx,cy,r,index%2?'#3b6443':'#355b3f'); crown(cx-3,cy-3,r*.62,'#557951');
+    crown(cx-5,cy-5,2,'#7a9560'); crown(cx+4,cy+3,3,'#2a4c35');
+  }
+  // Peripheral canopy depth remains confined to existing impassable boundaries.
+  for(let y=0;y<rows.length;y++) for(let x=0;x<rows[y].length;x++) if(is(x,y,'#')&&(x===0||y===0||x===rows[y].length-1||y===rows.length-1)) {
+    const h=5+hash(x,y)%5;
+    if(y===0) { p('#18372f',x*16,0,16,h); p('#244637',x*16+2,h,10,3); }
+    if(y===rows.length-1) { p('#163029',x*16,y*16+16-h,16,h); p('#254b39',x*16+3,y*16+12-h,9,5); }
+    if(x===0) p('#1a392f',0,y*16,h,16);
+    if(x===rows[y].length-1) p('#1a392f',x*16+16-h,y*16,h,16);
+  }
+  // Effects precede actors/cues in the caller so they cannot bleach target text.
+  if(is(5,10,'.')) light(ctx,88*unit,168*unit,48*unit,'#efbd63',.23);
+  if(is(18,3,'.')) light(ctx,296*unit,56*unit,43*unit,'#f0c878',.21);
+  if(is(4,3,'.')) light(ctx,72*unit,56*unit,23*unit,'#e5b86c',.10);
+}
+
+// Chapter cards use different compositions, not four crops of one scene.
+export function drawChapterScene(ctx,width,height,{episode='crossing-light',time=0,reducedMotion=false}={}) {
+  if(episode==='crossing-light') { drawCampScene(ctx,width,height,{episode,time,reducedMotion}); return; }
+  const scale=Math.max(1,Math.floor(Math.min(width/320,height/160)));
+  const sx=Math.round((width-320*scale)/2), sy=Math.round((height-160*scale)/2);
+  ctx.imageSmoothingEnabled=false; ctx.save(); rect(ctx,PALETTE.ink,0,0,width,height); ctx.translate(sx,sy); ctx.scale(scale,scale);
+  const t=reducedMotion?0:time;
+  rect(ctx,episode==='sky-seed-vigil'?'#203244':'#172b38',0,0,320,160);
+  for(let i=0;i<30;i++) rect(ctx,i%4?'#667f89':'#b3c9c1',(i*47+13)%320,(i*19+9)%80,1,1);
+  if(episode==='walking-orchard') {
+    for(let x=0;x<320;x+=16) { rect(ctx,'#283f40',x,32+hash(x,7)%20,16,40); rect(ctx,'#365548',x,48+hash(x,9)%17,16,24); }
+    for(let y=4;y<10;y++) for(let x=0;x<20;x++) drawTile(ctx,'water',x*16,y*16,16,{time:t});
+    drawLandmark(ctx,'orchard',130,22,128); drawLandmark(ctx,'orchard',24,50,64); drawLandmark(ctx,'orchard',260,67,64);
+    for(let x=0;x<21;x++) drawTile(ctx,'bridge',x*16,132,16,{time:t});
+    for(const x of [20,108,202,292]) { drawTile(ctx,'lantern',x,110,24); light(ctx,x+12,119,27,PALETTE.amber,.3); }
+    drawActor(ctx,{kind:'npc',preset:'grower'},92,116,16); drawActor(ctx,{kind:'npc',preset:'rafter'},212,116,16);
+    drawTile(ctx,'root-braid',161,133,16); drawTile(ctx,'reeds',3,144,16);
+  } else if(episode==='rain-clockhouse') {
+    for(let y=4;y<10;y++) for(let x=0;x<20;x++) drawTile(ctx,'floor',x*16,y*16,16,{episode});
+    // A civic facade dominates the card; tall blue rain vessels balance it.
+    drawLandmark(ctx,'clockhouse',146,7,128);
+    for(const [vx,vy,vw,vh] of [[30,48,32,67],[77,33,25,82]]) {
+      rect(ctx,'#233d4d',vx,vy,vw,vh); rect(ctx,'#658c98',vx+2,vy+3,vw-4,vh-5); rect(ctx,'#325e75',vx+4,vy+5,vw-8,vh-9);
+      rect(ctx,'#8cb6bd',vx+5,vy+7,2,vh-16); rect(ctx,'#a58551',vx-2,vy, vw+4,4); rect(ctx,'#c3a773',vx-2,vy+vh-4,vw+4,4);
+      for(let n=0;n<8;n++) { const rise=(n*11+Math.floor(t/140))%(vh-15); rect(ctx,'#b3dcdf',vx+9+n%3*4,vy+vh-10-rise,1,3); }
+    }
+    rect(ctx,'#8c704a',32,117,93,4); rect(ctx,'#504837',37,121,4,19); rect(ctx,'#504837',115,121,4,19);
+    drawTile(ctx,'signal-drum',48,100,16); drawTile(ctx,'lantern',93,96,24); light(ctx,105,108,48,PALETTE.amber,.32);
+    drawActor(ctx,{kind:'npc',preset:'scholar'},130,125,16); drawActor(ctx,{kind:'npc',preset:'mender'},270,117,16);
+    for(let x=0;x<320;x+=18) rect(ctx,'#7ca1ac55',x+4,11+(x*7)%40,1,7);
+  } else {
+    // Above the treeline: stepped mountain silhouettes and floating seed light.
+    for(let x=0;x<320;x+=8) { const ridge=50+Math.round(Math.abs(160-x)*.22)+hash(x,3)%13; rect(ctx,'#3c5363',x,ridge,8,160-ridge); rect(ctx,'#758a8d',x,ridge,8,2); }
+    for(let x=0;x<320;x+=16) { const near=108+(hash(x,2)%25); rect(ctx,'#42545b',x,near,16,160-near); rect(ctx,'#718078',x,near,16,3); }
+    drawLandmark(ctx,'vigil',172,20,128);
+    for(let i=0;i<7;i++) { rect(ctx,'#7e8b7f',56+i*15,144-i*5,39,5); rect(ctx,'#45565d',56+i*15,149-i*5,39,4); }
+    drawActor(ctx,{kind:'npc',preset:'warden'},98,124,16); drawActor(ctx,{kind:'npc',preset:'mender'},151,105,16);
+    light(ctx,236,88,55,'#efcc80',.36);
+    for(let i=0;i<12;i++) { const x=24+i*24+Math.floor(t/400)%9,y=24+(i*13)%60; rect(ctx,'#d4d6b3',x,y,1,3); rect(ctx,'#f2deb3',x-1,y,3,1); }
+    for(const [x,y] of [[20,134],[45,149],[71,145]]) { rect(ctx,'#d9b974',x,y,1,2); light(ctx,x,y,10,PALETTE.amber,.15); }
+  }
+  rect(ctx,'#14232b',0,155,320,5); ctx.restore();
+}
+
 // Reference composition and live camp illustration. All geometry is authored on
 // a 320×160 native pixel stage, then nearest-neighbor enlarged by the caller.
 export function drawCampScene(ctx, width, height, { time = 0, reducedMotion = false, scene = 'camp', episode = 'crossing-light' } = {}) {
@@ -328,22 +604,24 @@ export function drawCampScene(ctx, width, height, { time = 0, reducedMotion = fa
   rect(ctx, '#a8b7ab', 247, 15, 11, 11); rect(ctx, '#172634', 252, 12, 9, 10);
   for (let x = 0; x < 320; x += 8) {
     const peak = 45 + (hash(x, 8) % 25);
-    rect(ctx, '#223441', x, peak, 8, 70 - peak);
-    rect(ctx, '#29433e', x, 63 + (hash(x, 11) % 15), 8, 20);
+    rect(ctx, episode==='sky-seed-vigil'?'#425a69':'#223441', x, peak, 8, 70 - peak);
+    rect(ctx, episode==='sky-seed-vigil'?'#384c58':'#29433e', x, 63 + (hash(x, 11) % 15), 8, 20);
   }
-  for (let row = 5; row < 10; row++) for (let col = 0; col < 20; col++) drawTile(ctx, 'grass', col * 16, row * 16, 16);
+  for (let row = 5; row < 10; row++) for (let col = 0; col < 20; col++) drawTile(ctx, episode==='sky-seed-vigil'?'highland':episode==='rain-clockhouse'?'paving':'grass', col * 16, row * 16, 16);
   for (let row = 5; row < 10; row++) for (let col = 7; col < 13; col++) drawTile(ctx, 'floor', col * 16, row * 16, 16, { episode });
-  for (const [x,y] of [[12,68],[34,82],[56,67],[291,91]]) drawTile(ctx, 'tree', x, y, 32);
+  for (const [x,y] of [[12,68],[34,82],[56,67],[291,91]]) drawTile(ctx, episode==='sky-seed-vigil'?'cliff':episode==='rain-clockhouse'?'civic-wall':'tree', x, y, 32);
   const episodeStyle = EPISODE_ART[episode] || EPISODE_ART['crossing-light'];
-  for (let row=6;row<10;row++) for(let col=13;col<20;col++) drawTile(ctx, episode === 'sky-seed-vigil' ? 'rubble' : 'water', col*16,row*16,16,{time:t});
+  for (let row=6;row<10;row++) for(let col=13;col<20;col++) drawTile(ctx, episode === 'sky-seed-vigil' ? 'highland' : 'water', col*16,row*16,16,{time:t});
   drawLandmark(ctx, episodeStyle.landmark, 225, 57, 64);
   light(ctx, 252, 94, 40, episodeStyle.accent, .3);
-  drawTile(ctx,'reeds',212,130,16); drawTile(ctx,'reeds',290,137,16); drawTile(ctx,'waypost',96,81,16);
+  if(episode!=='sky-seed-vigil') { drawTile(ctx,'reeds',212,130,16); drawTile(ctx,'reeds',290,137,16); }
+  else { rect(ctx,'#9cb3b1',212,130,11,1); rect(ctx,'#9cb3b1',290,138,16,1); }
+  drawTile(ctx,'waypost',96,81,16);
   // An answering lantern across the water makes the shared-light story visible.
   rect(ctx,'#cbb779',209,72,1,3); rect(ctx,PALETTE.amber,208,70,3,3);
   light(ctx,209,72,18,PALETTE.amber,.24);
   if (scene === 'encounter') {
-    for (let col = 2; col < 18; col++) drawTile(ctx, 'floor', col * 16, 112, 16);
+    for (let col = 2; col < 18; col++) drawTile(ctx, 'floor', col * 16, 112, 16,{episode});
     drawActor(ctx, { preset: 'fighter', frame: Math.floor(t / 300) }, 94, 113, 20);
     drawActor(ctx, { preset: 'rogue', frame: Math.floor(t / 300) }, 68, 126, 20);
     drawActor(ctx, { preset: 'cleric', frame: Math.floor(t / 300) }, 110, 135, 20);

@@ -5,7 +5,7 @@ const SHELL = [
   '/', '/index.html', '/campaign.html', '/rules.html', '/manifest.webmanifest',
   '/css/campaign.css', '/js/net.mjs', '/js/identity-storage.mjs',
   '/js/campaign/app.mjs', '/js/campaign/ui.mjs', '/js/campaign/canvas.mjs', '/js/campaign/i18n.mjs',
-  '/js/campaign-art.mjs', '/shared/campaign-content.mjs', '/shared/campaign-contract.mjs', '/shared/campaign-messages.mjs',
+  '/js/campaign-art.mjs', '/js/campaign-tabletop.mjs', '/shared/campaign-content.mjs', '/shared/campaign-contract.mjs', '/shared/campaign-messages.mjs',
 ];
 const HTML = new Set(['/', '/index.html', '/campaign.html', '/rules.html']);
 function cacheable(request, url) {

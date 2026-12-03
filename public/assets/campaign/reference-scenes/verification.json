@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-02T10:04:46.996Z",
+  "capturedAt": "2026-12-03T16:24:01.136Z",
   "renderer": "Chromium Canvas2D",
   "cases": [
     {
@@ -59,6 +59,86 @@
       "smoothing": false
     },
     {
+      "name": "chapter-crossing-light",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "chapter-walking-orchard",
+      "episode": "walking-orchard",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "chapter-rain-clockhouse",
+      "episode": "rain-clockhouse",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "chapter-sky-seed-vigil",
+      "episode": "sky-seed-vigil",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "civilian-lineup",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "target-cues",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "reedwake-tactical",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "tabletop-reedwake",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "tabletop-camp",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
+      "name": "tabletop-characters",
+      "episode": "crossing-light",
+      "dpr": 1,
+      "width": 960,
+      "height": 480,
+      "smoothing": false
+    },
+    {
       "name": "camp",
       "episode": "crossing-light",
       "dpr": 1.25,
@@ -115,6 +195,86 @@
       "smoothing": false
     },
     {
+      "name": "chapter-crossing-light",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "chapter-walking-orchard",
+      "episode": "walking-orchard",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "chapter-rain-clockhouse",
+      "episode": "rain-clockhouse",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "chapter-sky-seed-vigil",
+      "episode": "sky-seed-vigil",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "civilian-lineup",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "target-cues",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "reedwake-tactical",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "tabletop-reedwake",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "tabletop-camp",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
+      "name": "tabletop-characters",
+      "episode": "crossing-light",
+      "dpr": 1.25,
+      "width": 1200,
+      "height": 600,
+      "smoothing": false
+    },
+    {
       "name": "camp",
       "episode": "crossing-light",
       "dpr": 2,
@@ -164,6 +324,86 @@
     },
     {
       "name": "creature-lineup",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "chapter-crossing-light",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "chapter-walking-orchard",
+      "episode": "walking-orchard",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "chapter-rain-clockhouse",
+      "episode": "rain-clockhouse",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "chapter-sky-seed-vigil",
+      "episode": "sky-seed-vigil",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "civilian-lineup",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "target-cues",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "reedwake-tactical",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "tabletop-reedwake",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "tabletop-camp",
+      "episode": "crossing-light",
+      "dpr": 2,
+      "width": 1920,
+      "height": 960,
+      "smoothing": false
+    },
+    {
+      "name": "tabletop-characters",
       "episode": "crossing-light",
       "dpr": 2,
       "width": 1920,
