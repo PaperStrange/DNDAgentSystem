@@ -17,7 +17,7 @@ const log = (...a) => console.log('[sim]', ...a);
 function startServer() {
   const child = spawn(process.execPath, ['server/index.mjs'], {
     cwd: process.cwd(),
-    env: { ...process.env, DND_PORT: String(PORT), DND_SEED: String(SEED), DND_DEBUG: '1' },
+    env: { ...process.env, DND_ENABLE_LEGACY: '1', DND_PORT: String(PORT), DND_SEED: String(SEED), DND_DEBUG: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', d => { const s = String(d); if (s.includes('已启动')) log('服务器就绪'); else process.stdout.write('[srv-out] ' + s); });
@@ -151,7 +151,7 @@ async function main() {
 
   // 建房（bot0为房主，选择副本+DM人设）
   const host = bots[0];
-  host.send('lobby:create', { dungeonId: 'lmop', personaId: 'pip' });
+  host.send('lobby:create', { dungeonId: 'lmop', personaId: 'pip', mode: 'auto' });
   await waitFor(() => host.view?.view === 'room', '进入房间');
   const code = host.view.room.code;
   log('房间已创建: ' + code + '，DM人设：皮普·巧舌');

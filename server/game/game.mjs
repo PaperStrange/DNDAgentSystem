@@ -12,13 +12,15 @@ import { installTuning } from './systems/tuning.mjs';
 export const XP_NEED = [0, 120, 350, 650];
 
 let SEQ = 1;
+export const getSequence = () => SEQ;
+export const restoreSequence = seq => { SEQ = seq; };
 
 import { installTurn } from './systems/turn.mjs';
 import { installCombat } from './systems/combat.mjs';
 import { installGoals } from './systems/goals.mjs';
 import { installSnapshot } from './systems/snapshot.mjs';
 export class Game {
-  constructor({ room, sheets, personaId, director, onChange, isPlayerOnline }) {
+  constructor({ room, sheets, personaId, director, onChange, isPlayerOnline, restoring = false }) {
     this.onChange = onChange || (() => {});
     this.isPlayerOnline = isPlayerOnline || (() => true);
     this.turnTimer = null;
@@ -84,7 +86,7 @@ export class Game {
     this.combatEvents = [];
     this.eventTrees = new Map(); // pid -> 该玩家的事件树（本次战斗）
     this.combatCount = 0;
-    this._loadChapter(0);
+    if (!restoring) this._loadChapter(0);
   }
 
   // 队伍共享线索：任意玩家获得后全队可在线索面板查看
@@ -115,7 +117,12 @@ export class Game {
     return text;
   }
   later(ms, fn) {
-    const t = setTimeout(() => { if (!this.closed) fn(); }, ms);
+    const t = setTimeout(() => {
+      this.timers = this.timers.filter(timer => timer !== t);
+      if (this.closed) return;
+      if (this.runMutation) this.runMutation(() => { if (!this.closed) fn(); });
+      else fn();
+    }, ms);
     this.timers.push(t);
     return t;
   }

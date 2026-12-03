@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "retrievedAt": "2026-12-02",
+  "families": [
+    {
+      "id": "0x72-dungeon-tileset-ii",
+      "title": "DungeonTileset II v1.7",
+      "creator": "0x72",
+      "source": "https://0x72.itch.io/dungeontileset-ii",
+      "license": "CC0-1.0",
+      "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "creatorLicenseStatement": "You can use this tileset for whatever you like (CC-0).",
+      "creatorMetadata": "Asset license: Creative Commons Zero v1.0 Universal",
+      "archiveName": "0x72_DungeonTilesetII_v1.7.zip",
+      "archiveSha256": "a5b23341ebc831d7798bfb9666d864a08c079bb7aed18e3cf023a27d517c1512",
+      "atlas": "0x72/atlas.png",
+      "atlasSha256": "b222e563f9006e609cb0a5ec99878b7ef9a92953de3abf4cf2ae9d2aff1355d2",
+      "nativeGrid": 16,
+      "atlasSize": [
+        512,
+        512
+      ],
+      "modifications": "None. Canvas composition selects original atlas regions without altering the source bitmap. Sprite-derived portraits use the same regions as gameplay."
+    }
+  ],
+  "authored": {
+    "license": "MIT",
+    "items": [
+      "pixel campfire, tree, water, grass, bridge, beacon and tent rendering",
+      "fixed SVG interface icon family",
+      "scene layouts, lighting and palette composition",
+      "seven original adventure creature silhouettes on a 16 pixel grid",
+      "ferry, living raft orchard, rain clockhouse, and sky seed vigil landmarks",
+      "six original civilian role silhouettes",
+      "six original story object silhouettes",
+      "matching authored sword, bow, and mace/holy-emblem equipment layers",
+      "shape-coded high-contrast target cues",
+      "original lantern seed app icon family",
+      "four distinct native-grid chapter compositions",
+      "independent illustrated tabletop vector terrain and circular role tokens",
+      "authored Reedwake shoreline, landing, skiff, work shelter and grove composition"
+    ],
+    "source": "public/js/campaign-art.mjs",
+    "additionalSources": [
+      "public/assets/campaign/icons/source.svg",
+      "public/assets/campaign/icons/favicon.svg",
+      "public/js/campaign-tabletop.mjs"
+    ]
+  },
+  "aiGenerated": [
+    {
+      "id": "lantern-road-key-art",
+      "file": "lantern-road-key-art.png",
+      "tool": "OpenAI image_gen",
+      "generatedAt": "2026-12-02",
+      "originalPromptBrief": "A continuous original ferry, living raft orchard, rain clockhouse, and sky seed vigil panorama; warm amber and cool navy; no words or UI; human travelers beside a shared campfire.",
+      "intendedUse": "Static chapter and chronicle illustration only; not a sprite atlas or identity portrait.",
+      "generationAttempts": 1,
+      "acceptedAttempt": 1,
+      "observedGenerationSeconds": 43.9,
+      "dimensions": [
+        2172,
+        724
+      ],
+      "sha256": "f424950934209615d632b207d1b06d128d57bfdac0d116ea4eb580a78f2d1fc1",
+      "humanReview": "Assistant visual inspection: four original environmental landmarks, restrained warm/cool palette, no visible text, no external brand. User art direction review and playtest preference study remain outstanding.",
+      "license": "Project asset; generated output, not attributed to 0x72 or labeled CC0."
+    }
+  ]
+}

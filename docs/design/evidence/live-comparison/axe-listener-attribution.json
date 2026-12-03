@@ -1,0 +1,28 @@
+{
+  "noApplicationLoaded": true,
+  "before": 0,
+  "afterOneAudit": 1,
+  "afterTwoAudits": 2,
+  "registrations": [
+    {
+      "name": "handler",
+      "source": "function handler(messageEvent) {\n          messageHandler(messageEvent, topicHandler);\n        }",
+      "stack": [
+        "    at EventTarget.addEventListener (<anonymous>:2:256)",
+        "    at open (eval at evaluate (:311:30), <anonymous>:16257:16)",
+        "    at _respondable.updateMessenger (eval at evaluate (:311:30), <anonymous>:16304:19)",
+        "    at setDefaultFrameMessenger (eval at evaluate (:311:30), <anonymous>:16270:20)"
+      ]
+    },
+    {
+      "name": "handler",
+      "source": "function handler(messageEvent) {\n          messageHandler(messageEvent, topicHandler);\n        }",
+      "stack": [
+        "    at EventTarget.addEventListener (<anonymous>:2:256)",
+        "    at open (eval at evaluate (:311:30), <anonymous>:16257:16)",
+        "    at _respondable.updateMessenger (eval at evaluate (:311:30), <anonymous>:16304:19)",
+        "    at setDefaultFrameMessenger (eval at evaluate (:311:30), <anonymous>:16270:20)"
+      ]
+    }
+  ]
+}

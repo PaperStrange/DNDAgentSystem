@@ -189,7 +189,8 @@ export function installStealth(game) {
     this.wanderTimer = setInterval(() => {
       if (this.closed) { clearInterval(this.wanderTimer); this.wanderTimer = null; return; }
       if (this.state !== 'playing' || this.combat.active || this.camp?.active || this.pendingBoss || this.win) return;
-      try { this._wanderTick(); } catch (e) { /* 防御 */ }
+      if (this.runMutation) this.runMutation(() => { if (!this.closed) this._wanderTick(); });
+      else this._wanderTick();
     }, 2200);
   };
   game._stopWander = function () {

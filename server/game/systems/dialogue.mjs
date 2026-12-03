@@ -10,6 +10,7 @@ export function installDialogue(game) {
     if (t.actionUsed) return { ok: false, msg: '本回合已使用动作' };
     const campG = this._campGuard(pid); if (campG) return campG; // F-30：营地休整中
     const e = this.entities.get(p.eid);
+    if (!e || e.dead) return { ok: false, msg: '你无法行动' };
     // 目标实体（NPC/箱子）
     if (targetEid) {
       const ent = this.entities.get(targetEid);
@@ -23,7 +24,11 @@ export function installDialogue(game) {
       return { ok: false, msg: '无法与这个目标互动' };
     }
     // 地块互动（门/宝箱/出口/篝火）
-    const tile = this.map.tiles[ty][tx];
+    if (!Number.isSafeInteger(tx) || !Number.isSafeInteger(ty) || tx < 0 || ty < 0 || tx >= this.map.w || ty >= this.map.h) {
+      return { ok: false, msg: '目标坐标无效' };
+    }
+    const tile = this.map.tiles[ty]?.[tx];
+    if (!tile) return { ok: false, msg: '目标坐标无效' };
     const d = manhattan(e, { x: tx, y: ty });
     if (d > 1) return { ok: false, msg: '距离太远' };
     if (tile && tile.door) {

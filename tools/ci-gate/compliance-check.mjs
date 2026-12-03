@@ -14,6 +14,9 @@ const cmd = args[0] && !args[0].startsWith('--') ? args[0] : 'all';
 const repoIdx = args.indexOf('--repo');
 const repo = repoIdx >= 0 ? args[repoIdx + 1] : '.';
 const baseIdx = args.indexOf('--baseline');
+const headIdx = args.indexOf('--head');
+const head = headIdx >= 0 ? args[headIdx + 1] : 'HEAD';
+const branchIdx = args.indexOf('--branch');
 
 function git(...a) {
   return execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim();
@@ -25,7 +28,7 @@ function gitLines(...a) {
 
 // 命名规范：main 或 <card-id>-<owner>；卡号可含一个可选小写字母后缀（子卡，如 R1-6b）。
 // 如 S2-6-bob / R1-6b-wenceyuan。不接受大写后缀、多字母后缀，owner 段不得含连字符。
-const CARD_BRANCH = /^(main|[A-Z]+\d+-\d+[a-z]?-[a-z0-9]+)$/;
+const CARD_BRANCH = /^(main|[A-Z]+\d+-\d+[a-z]?-[a-z0-9]+|codex\/[a-z0-9]+(?:[/-][a-z0-9]+)*)$/;
 // 合并门禁基线（S2-2 合并前终点），可被 --baseline 覆盖
 const DEFAULT_BASELINE = '7e1c9e3';
 // RD-036：本路径存在即视为「豁免被持久化」，门禁必须失败（不允许长期规则）
@@ -41,7 +44,11 @@ function checkDirectPush() {
   const fmt = '--format=%H%x09%P%x09%an <%ae>%x09%s';
   // 只看 main 第一父链：经合并提交带入的卡片分支单亲提交属合规，
   // 出现在第一父链上的非合并提交才是直提
-  const rows = gitLines('log', '--first-parent', fmt, `${baseline}..HEAD`);
+  try {
+    git('rev-parse', '--verify', head + '^{commit}');
+    git('merge-base', '--is-ancestor', baseline, head);
+  } catch { console.log('❌ 检查终点无效或基线不在其祖先链上'); return 1; }
+  const rows = gitLines('log', '--first-parent', fmt, `${baseline}..${head}`);
   const violations = [];
   for (const r of rows) {
     const [hash, parents, who, subject] = r.split('\t');
@@ -61,9 +68,11 @@ function checkDirectPush() {
 
 // RD-036：豁免不得持久化。若出现持久化豁免清单文件，说明有人把一次性豁免写成了长期规则。
 function checkNoPersistedExemptions() {
-  if (existsSync(EXCEPTIONS_PATH)) {
+  const forbidden = gitLines('ls-files').filter(path => /(?:known-exceptions|exemptions)[^/]*\.json$/i.test(path));
+  if (existsSync(EXCEPTIONS_PATH) || forbidden.length) {
     console.log("❌ 检测到持久化的豁免清单文件（违反 RD-036：豁免不得落地为长期规则）：");
     console.log("   " + EXCEPTIONS_PATH);
+    for (const path of forbidden) console.log('   ' + path);
     console.log("   历史直提确需放行时，请用一次性 --baseline 参数，不要写文件。");
     return 1;
   }
@@ -132,7 +141,7 @@ function checkMergeAudit() {
   }
 
   // M1：固定 7 位缩写，避免 core.abbrev 随仓库增长变化导致台账批量失配
-  const allRows = gitLines("log", "--first-parent", "--merges", "--abbrev=7", "--format=%h%x09%s", gf ? (gf + "..HEAD") : "HEAD");
+  const allRows = gitLines("log", "--first-parent", "--merges", "--abbrev=7", "--format=%h%x09%s", gf ? (gf + ".." + head) : head);
   // H3：GitHub PR 会 checkout 合成 merge（subject 形如 "Merge <sha> into <sha>"），
   // 它恒定占据「最新一个」位置，会让 B1 的宽限格被永久占用 → PR 门禁上审计要求失效。
   // 合成 merge 一律排除，使其不再占用宽限格。
@@ -175,14 +184,14 @@ function checkMergeAudit() {
 
 function checkBranchNames() {
   // 用完整引用名，排除远程 HEAD 引用（refs/remotes/*/HEAD 非开发分支）
-  const raw = gitLines('for-each-ref', 'refs/heads', 'refs/remotes', '--format=%(refname)');
+  const raw = branchIdx >= 0 ? [args[branchIdx + 1] || ''] : gitLines('for-each-ref', 'refs/heads', 'refs/remotes', '--format=%(refname)');
   const branches = [...new Set(
     raw
       .filter(r => r && !/^refs\/remotes\/[^/]+\/HEAD$/.test(r))
       .map(r => r.replace('refs/heads/', '').replace(/^refs\/remotes\/[^/]+\//, ''))
   )];
   const bad = branches.filter(b => !CARD_BRANCH.test(b));
-  console.log(`[分支合规] 校验分支 ${branches.length} 个（规范：main 或 <card-id>-<owner>）`);
+  console.log(`[分支合规] 校验分支 ${branches.length} 个（规范：main、<card-id>-<owner> 或 codex/<slug>）`);
   if (bad.length) {
     console.log('❌ 不合规分支名：');
     for (const b of bad) console.log(`   ${b}`);

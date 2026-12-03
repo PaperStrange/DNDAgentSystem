@@ -178,9 +178,10 @@ async function main() {
   {
     const { page } = await newUserPage(browser, 'r122m');
     // 直接注入两名差异明显的名册角色，再用下拉切换
-    await page.evaluate((colors) => {
+    await page.evaluate(async (colors) => {
+      const { rosterStorageKey } = await import('/js/roster.mjs');
       const mk = (id, name, raceId, classId, stats, flex) => ({ id, name, raceId, classId, stats, flex, colors, background: '', status: 'alive', createdAt: Date.now(), updatedAt: Date.now() });
-      localStorage.setItem('dnd_roster', JSON.stringify([
+      localStorage.setItem(rosterStorageKey(), JSON.stringify([
         mk('ro_A', '角色甲', 'elf', 'fighter', { STR: 15, DEX: 15, CON: 15, INT: 10, WIS: 10, CHA: 10 }, {}),                 // 用满 27
         mk('ro_B', '角色乙', 'halfelf', 'rogue', { STR: 10, DEX: 15, CON: 14, INT: 10, WIS: 10, CHA: 8 }, { CHA: 1, DEX: 1 }), // 19 点 + 自由2
       ]));

@@ -387,12 +387,14 @@ export function installCombat(game) {
   game._heal = function (target, amount, srcE) {
     const p = this.players.get(target.playerId);
     if (!p) return;
+    if (target.dead || p.dead || !Number.isFinite(amount) || amount <= 0) return;
+    const previousHp = target.hp;
     target.hp = clamp(target.hp + amount, 0, target.maxHp);
-    p.stats.healed += amount;
-    if (srcE && srcE.kind === 'player') {
-      const sp = this.players.get(srcE.playerId);
-      if (sp && sp.pid !== p.pid) sp.stats.healed += amount;
-    }
+    amount = target.hp - previousHp;
+    // Healing goals measure health actually restored by the acting character,
+    // not attempted overhealing or healing received from somebody else.
+    const healer = srcE?.kind === 'player' ? this.players.get(srcE.playerId) : null;
+    if (healer) healer.stats.healed += amount;
     if (target.downed && target.hp > 0) { target.downed = false; p.downed = false; p.stable = false; p.deathSaves = { s: 0, f: 0 }; p.stats.rescues = p.stats.rescues || []; this.removeDebuff(p.pid, 'downed'); }
     this.narrate('heal', { actor: srcE ? srcE.name : target.name, target: target.name, hp: amount });
     this.director.flourish(this, 'heal', { actor: srcE ? srcE.name : target.name, target: target.name }); // S1-4：常规事件LLM加戏

@@ -1,0 +1,24 @@
+{
+  "passed": true,
+  "locales": [
+    "en",
+    "zh-CN"
+  ],
+  "realPlayers": 2,
+  "checks": [
+    "auth",
+    "invite",
+    "presets",
+    "ready",
+    "start",
+    "keyboard-move",
+    "dialogue",
+    "reload",
+    "locale",
+    "combat-turn",
+    "library",
+    "logout",
+    "mobile-overflow"
+  ],
+  "screenshots": 11
+}

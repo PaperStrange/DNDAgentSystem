@@ -1,6 +1,7 @@
 // 大厅：昵称 / 房间列表 / 创建房间（选副本+12位AI DM人设） / 加入房间 / 冒险者名册
 import { store, el, toast, loadErrLog, clearErrLog, loadCards, deleteCard } from '../app.mjs';
 import { loadRoster } from '../roster.mjs';
+import { getLegacyArchive } from '../identity-storage.mjs';
 import { portraitUrl } from '../portraits.mjs';
 import { RACES, CLASSES } from '../../shared/char-defs.mjs';
 
@@ -150,6 +151,24 @@ export function mountLobby(root, view) {
   enterBtn.onclick = () => { if (!store.account) { openLoginModal('login'); return; } openLibrary(); };
   storyPanel.appendChild(enterBtn);
   left.appendChild(storyPanel);
+
+  const legacyArchive = getLegacyArchive();
+  if (legacyArchive) {
+    const archivePanel = el('div', 'panel');
+    archivePanel.appendChild(el('h4', '', '旧版本地资料归档'));
+    archivePanel.appendChild(el('p', 'muted', '这台设备上留有旧版角色或冒险记录，已单独保留。旧资料没有可靠的账号与服务器归属，不会自动加入当前名册。'));
+    const exportBtn = el('button', 'btn mt8', '下载旧资料归档');
+    exportBtn.onclick = () => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(legacyArchive, null, 2)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'dnd-legacy-local-archive.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    archivePanel.appendChild(exportBtn);
+    left.appendChild(archivePanel);
+  }
 
   // 藏书室：书架 + 书籍翻开详情
   function openLibrary() {
@@ -316,7 +335,9 @@ export function mountLobby(root, view) {
   right.appendChild(el('h4', '', '选择你的AI DM（' + view.personas.length + '位人设）'));
   const pg = el('div', 'persona-grid');
   for (const p of view.personas) {
-    const card = el('div', 'persona-card');
+    const card = el('button', 'persona-card');
+    card.type = 'button';
+    card.setAttribute('aria-pressed', 'false');
     const pcHead = el('div', 'pc-head');
     pcHead.appendChild(el('span', 'pc-avatar', p.avatar));
     const pcInfo = el('div', '');
@@ -332,8 +353,9 @@ export function mountLobby(root, view) {
     card.appendChild(stats);
     card.onclick = () => {
       selPersona = p.id;
-      pg.querySelectorAll('.persona-card').forEach(c => c.classList.remove('sel'));
+      pg.querySelectorAll('.persona-card').forEach(c => { c.classList.remove('sel'); c.setAttribute('aria-pressed', 'false'); });
       card.classList.add('sel');
+      card.setAttribute('aria-pressed', 'true');
       createBtn.disabled = false;
     };
     pg.appendChild(card);

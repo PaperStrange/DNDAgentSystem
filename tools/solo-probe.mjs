@@ -117,7 +117,7 @@ async function main() {
   // 等待首次注册完成（拿到 pid；对应原「await ws.on('open') + register + sleep(500)」）
   for (let i = 0; i < 40 && !pid; i++) await sleep(100);
 
-  sock.send('lobby:create', { dungeonId: 'lmop', personaId: 'aldric' });
+  sock.send('lobby:create', { dungeonId: 'lmop', personaId: 'aldric', mode: 'auto' });
   await sleep(500);
   log('建房完成，phase=' + view?.phase);
 

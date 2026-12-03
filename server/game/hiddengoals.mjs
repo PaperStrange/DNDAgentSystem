@@ -1,5 +1,5 @@
 // 隐藏目标系统：开局由AI DM根据剧本与车卡为每人下发1个私密目标；全部达成即隐藏胜利
-// 离线模式使用18种机械可验证模板；在线模式由LLM生成自由目标并裁定宣称
+// 在线与离线均使用同一组可执行目标；AI 不能发明验收条件或决定达成结果。
 
 export const GOAL_TEMPLATES = [
   { id: 'warlust', name: '战意如潮', bias: ['fighter', 'ranger', 'rogue'], 
@@ -8,7 +8,7 @@ export const GOAL_TEMPLATES = [
   { id: 'hunter', name: '猎手之刃', bias: ['ranger', 'fighter', 'rogue'],
     text: (p) => '亲手击杀至少4名敌人',
     verify: (s) => s.kills >= 4 },
-  { id: 'pacifist', name: '和平之道', bias: ['cleric'],
+  { id: 'pacifist', requiresEnding: true, name: '和平之道', bias: ['cleric'],
     text: (p) => '全程不亲手造成任何伤害，并活着见证冒险的结局',
     verify: (s, alive) => s.damageDealt === 0 && alive },
   { id: 'rich', name: '聚宝之魂', bias: ['rogue', 'ranger'],
@@ -26,9 +26,9 @@ export const GOAL_TEMPLATES = [
   { id: 'lucky', name: '天命眷顾', bias: [],
     text: (p) => '在战斗中至少打出2次重击',
     verify: (s) => s.crits >= 2 },
-  { id: 'survivor', name: '死里逃生', bias: ['fighter'],
+  { id: 'survivor', requiresEnding: true, name: '死里逃生', bias: ['fighter'],
     text: (p) => '至少倒下1次，却活着站到最后',
-    verify: (s, alive) => s.downed >= 1 && alive },
+    verify: (s, alive) => s.downedCount >= 1 && alive },
   { id: 'explorer', name: '寻宝猎人', bias: ['rogue', 'ranger'],
     text: (p) => '累计搜索或开启宝箱至少6次',
     verify: (s) => s.searches + s.chestsOpened >= 6 },
@@ -38,7 +38,7 @@ export const GOAL_TEMPLATES = [
   { id: 'shadow', name: '暗影行者', bias: ['rogue'],
     text: (p) => '使用躲藏动作至少3次',
     verify: (s) => s.usesHide >= 3 },
-  { id: 'bastion', name: '铜墙铁壁', bias: ['fighter'],
+  { id: 'bastion', requiresEnding: true, name: '铜墙铁壁', bias: ['fighter'],
     text: (p) => '承受至少100点伤害，且活到终局',
     verify: (s, alive) => s.damageTaken >= 100 && alive },
   { id: 'pyromancer', name: '焚天烈焰', bias: ['wizard'],
@@ -47,13 +47,13 @@ export const GOAL_TEMPLATES = [
   { id: 'rescuer', name: '救赎之手', bias: ['cleric'],
     text: (p) => '参与救出西达尔与冈德伦（两位NPC均获救）',
     verify: (s) => s.rescues.includes('sildar') && s.rescues.includes('gundren') },
-  { id: 'flawless', name: '完美无瑕', bias: ['wizard', 'rogue'],
+  { id: 'flawless', requiresEnding: true, name: '完美无瑕', bias: ['wizard', 'rogue'],
     text: (p) => '全程从未倒下，承受伤害低于60，活到终局',
-    verify: (s, alive) => s.downed === 0 && s.damageTaken < 60 && alive },
+    verify: (s, alive) => s.downedCount === 0 && s.damageTaken < 60 && alive },
   { id: 'vanguard', name: '先登勇士', bias: ['fighter', 'ranger'],
-    text: (p) => '以至少15点的先攻值赢下2场战斗',
+    text: (p) => '在至少2场非突袭战斗中排在行动顺序第一位',
     verify: (s) => s.initiativeWins >= 2 },
-  { id: 'ascetic', name: '苦修者·不眠不休', bias: [],
+  { id: 'ascetic', requiresEnding: true, name: '苦修者·不眠不休', bias: [],
     text: (p) => '全程不使用任何休息（短休/长休），并活到终局',
     verify: (s, alive) => s.restsUsed === 0 && alive },
 ];
@@ -72,7 +72,7 @@ import { pick, shuffle } from '../util.mjs';
 // 离线分配：职业偏好为主，随机挑选，避免重复
 // P0-2 / RD-055：单人模式下「全员达成」= 自己达成，一旦目标成立整场冒险立即结束
 // （systems/goals.mjs:22-23）。因此单人只保留**终局型**目标：
-//   - 带章节门控：pacifist / flawless / ascetic（估算含 chapter.id === 'cave'）
+//   - 仅结算时验证：pacifist / flawless / ascetic
 //   - 终局事件：dragonslayer（bossLastHit）、rescuer（同时救出 sildar 与 gundren）
 // 早期可达成型（hunter kills>=4、vanguard initiativeWins>=2、lucky crits>=2、
 // explorer searches+chests>=6 等）会在**第 1 章就终结冒险**，属设计缺陷。
@@ -98,10 +98,12 @@ export function assignOfflineGoals(players) {
 }
 
 // 离线验证宣称
-export function offlineVerify(goal, stats, alive) {
-  const tpl = GOAL_TEMPLATES.find(g => g.id === goal.id);
-  if (!tpl) return false;
-  return tpl.verify(stats, alive);
+export function offlineVerify(goal, stats, alive, { ended = false } = {}) {
+  const tpl = GOAL_TEMPLATES.find(g => g.id === goal?.id);
+  if (!tpl || !stats || (tpl.requiresEnding && !ended)) return false;
+  // Missing or malformed legacy statistics cannot turn into a successful claim.
+  try { return tpl.verify(stats, alive === true) === true; }
+  catch { return false; }
 }
 
 // 生成给LLM的目标生成prompt摘要

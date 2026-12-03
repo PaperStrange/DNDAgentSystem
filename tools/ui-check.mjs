@@ -125,7 +125,7 @@ async function main() {
   const readyBtn = page.locator('button:has-text("准备就绪")');
   check('B-6 保存成功后可准备', await readyBtn.isEnabled());
   // R-11: 保存车卡自动收入冒险者名册（状态=在世）
-  const rosterAfterSave = await page.evaluate(() => JSON.parse(localStorage.getItem('dnd_roster') || '[]'));
+  const rosterAfterSave = await page.evaluate(async () => (await import('/js/roster.mjs')).loadRoster());
   check('R-11 保存车卡自动收入名册', rosterAfterSave.some(e => e.name === '剑心' && e.status === 'alive'), '条目数=' + rosterAfterSave.length);
   check('R-11 车卡界面有读取角色下拉', (await page.locator('.cg-section select').first().locator('option').count()) >= 2);
   // R-14: 车卡界面战斗模式切换（房主）
@@ -184,10 +184,11 @@ async function main() {
   // F-18：藏书室与账号绑定——登录后有书则计数；未登录为空
   const storyTxt = await page.locator('.panel:has(h4:has-text("冒险故事集"))').textContent();
   check('F-18 登录后藏书室正常计数', storyTxt.includes('书架上有 0 本') || storyTxt.includes('暂无冒险记录'), storyTxt.slice(0, 24));
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const acct = window.__S.account;
-    localStorage.setItem('dnd_cards:' + acct, JSON.stringify([{ id: 't1', name: '测试传', rating: 'A', score: 80, dungeon: '凡杜尔失落矿坑', persona: '奥德里克', winKind: 'public', duration: 1, time: 'x', race: '人类', class: '战士', level: 1, highlights: [], comment: '测试', art: null }]));
-    localStorage.setItem('dnd_cards:另一个账号', JSON.stringify([{ id: 't2', name: '他人之书', rating: 'B', score: 50, dungeon: 'x', persona: 'x', winKind: 'public', duration: 1, time: 'x', race: '人类', class: '战士', level: 1, highlights: [], comment: 'x', art: null }]));
+    const { accountStorageKey } = await import('/js/identity-storage.mjs');
+    localStorage.setItem(accountStorageKey('cards', window.__S.net.server, acct), JSON.stringify([{ id: 't1', name: '测试传', rating: 'A', score: 80, dungeon: '凡杜尔失落矿坑', persona: '奥德里克', winKind: 'public', duration: 1, time: 'x', race: '人类', class: '战士', level: 1, highlights: [], comment: '测试', art: null }]));
+    localStorage.setItem(accountStorageKey('cards', window.__S.net.server, '另一个账号'), JSON.stringify([{ id: 't2', name: '他人之书', rating: 'B', score: 50, dungeon: 'x', persona: 'x', winKind: 'public', duration: 1, time: 'x', race: '人类', class: '战士', level: 1, highlights: [], comment: 'x', art: null }]));
   });
   await page.reload();
   await page.waitForSelector('.lobby-title', { timeout: 10000 });
@@ -203,10 +204,11 @@ async function main() {
   const readyTxt2 = await readyBtn2.textContent();
   check('F-20 载入已保存角色后即可准备（无需再点保存）', await readyBtn2.isEnabled() && !readyTxt2.includes('请先完成车卡'), readyTxt2.trim());
   // R-11: 阵亡标记（模拟冒险结束角色死亡）→ 名册状态→ 大厅展示 → 死亡角色不可再读取
-  await page.evaluate(() => {
-    const r = JSON.parse(localStorage.getItem('dnd_roster') || '[]');
+  await page.evaluate(async () => {
+    const { loadRoster, rosterStorageKey } = await import('/js/roster.mjs');
+    const r = loadRoster();
     const e = r.find(x => x.name === '剑心');
-    if (e) { e.status = 'dead'; localStorage.setItem('dnd_roster', JSON.stringify(r)); }
+    if (e) { e.status = 'dead'; localStorage.setItem(rosterStorageKey(), JSON.stringify(r)); }
   });
   await page.evaluate(() => window.__S.net.send('room:leave'));
   await page.waitForSelector('.lobby-title', { timeout: 10000 });

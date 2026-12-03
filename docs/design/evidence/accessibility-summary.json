@@ -1,0 +1,1279 @@
+{
+  "scope": "Automated HTML checks only; no blanket accessibility certification or canvas visual acceptance",
+  "screens": [
+    {
+      "run": "campaign-ui",
+      "screen": "camp-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 9
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "camp-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 9
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "character-resource-dialog",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": []
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "completed-library",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 13
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "completed-small-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 1
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 11
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "completed-zoom-200",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 1
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 14
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "consent-opt-in-dialog",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": []
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "crossing-light-combat-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 11
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "crossing-light-combat-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 3
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "crossing-light-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "crossing-light-milestone-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 2
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 14
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "crossing-light-milestone-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 2
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 30
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "crossing-light-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "crossing-light-reaction-0",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 11
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "home-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 17
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "home-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 17
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "home-tabletop-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 21
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "journal-dialog-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 1
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "objectives-dialog",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": []
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "paid-run-ready-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 2
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 14
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "pixel-play-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 1
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "pixel-play-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "presentation-menu-tabletop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": []
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "rain-clockhouse-combat-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 13
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "rain-clockhouse-combat-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 3
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "rain-clockhouse-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "rain-clockhouse-milestone-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 2
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 14
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "rain-clockhouse-milestone-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 2
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 136
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "rain-clockhouse-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "rain-clockhouse-reaction-3",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 13
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "rain-clockhouse-reaction-4",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 13
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "sky-seed-vigil-combat-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 11
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "sky-seed-vigil-combat-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 3
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "sky-seed-vigil-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "sky-seed-vigil-milestone-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 1
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 14
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "sky-seed-vigil-milestone-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 1
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 219
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "sky-seed-vigil-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "sky-seed-vigil-reaction-5",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 11
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "sky-seed-vigil-reaction-6",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 11
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "tabletop-play-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "tabletop-play-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 9
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "tabletop-target-controls",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "walking-orchard-combat-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 13
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "walking-orchard-combat-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 3
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "walking-orchard-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "walking-orchard-milestone-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 2
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 14
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "walking-orchard-milestone-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 2
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 78
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "walking-orchard-mobile",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "walking-orchard-reaction-1",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 13
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-ui",
+      "screen": "walking-orchard-reaction-2",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 13
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "camp-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 9
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "camp-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 9
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "character-resource-dialog",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": []
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "consent-opt-in-dialog",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": []
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "home-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 17
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "home-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 17
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "home-tabletop-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 21
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "journal-dialog-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 1
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "objectives-dialog",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": []
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "pixel-movement-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 1
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "pixel-movement-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "pixel-play-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 1
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "pixel-play-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "presentation-menu-tabletop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": []
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "tabletop-movement-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "tabletop-play-desktop",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "tabletop-play-mobile-zh",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 9
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "tabletop-selected-target",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    },
+    {
+      "run": "campaign-presentation",
+      "screen": "tabletop-target-controls",
+      "violations": 0,
+      "smallTouchTargets": 0,
+      "manualReviewRules": [
+        {
+          "id": "aria-prohibited-attr",
+          "help": "Elements must only use permitted ARIA attributes",
+          "nodes": 4
+        },
+        {
+          "id": "color-contrast",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "help": "Elements must have their visible text as part of their accessible name",
+          "nodes": 2
+        }
+      ]
+    }
+  ]
+}
