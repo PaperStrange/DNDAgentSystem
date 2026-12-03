@@ -93,6 +93,10 @@ test('every spawn, interaction, enemy, camp, and exit is valid and reachable on 
     const accessible = reachable(episode);
     const occupied = new Set();
     const actors = [...episode.npcs, ...episode.interactables, ...episode.encounters.flatMap(item => item.monsters)];
+    for (const actor of [...episode.npcs, ...episode.interactables]) {
+      assert.equal(typeof actor.art, 'string', actor.id + ' needs a readable role/landmark silhouette');
+      assert.ok(actor.art.length > 0);
+    }
     for (const point of [...episode.spawn, episode.camp.position, episode.exit.position, ...actors.map(item => item.position)]) {
       assert.ok(Number.isInteger(point.x) && Number.isInteger(point.y));
       assert.ok(walkable(episode, point), `${episode.id}: invalid tile ${key(point)}`);
@@ -185,6 +189,44 @@ test('private goals are bounded cooperative achievements and cannot end the camp
   for (const episode of CAMPAIGN.episodes) {
     assert.ok(predicates(episode.exit.predicate).every(predicate => !PRIVATE_GOAL_TYPES.includes(predicate.type)));
   }
+});
+
+test('optional challenges have bounded server rules and traversals have accessible endpoints', () => {
+  const challenges = [], crossings = [];
+  for (const episode of CAMPAIGN.episodes) {
+    const accessible = reachable(episode);
+    const requiredFlags = new Set([episode.exit.predicate, ...episode.objectives.map(objective => objective.predicate)]
+      .flatMap(item => predicates(item)).filter(item => item.type === 'flag').map(item => item.flag));
+    for (const target of [...episode.npcs, ...episode.interactables]) for (const check of target.checks || []) {
+      challenges.push(check);
+      assert.ok(check.id && check.label.en && check.label['zh-CN']);
+      assert.ok(['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'].includes(check.ability));
+      assert.ok(['perception', 'investigation', 'athletics', 'sleight-of-hand'].includes(check.skill));
+      assert.ok(Number.isSafeInteger(check.dc) && check.dc >= 5 && check.dc <= 20);
+      assert.equal(check.repeatable, false);
+      if (check.tool) assert.equal(check.tool, 'thieves-tools');
+      if (check.mode) assert.ok(['lock', 'trap', 'pickpocket'].includes(check.mode));
+      for (const effect of [...check.onSuccess, ...(check.onFailure || [])]) {
+        assert.ok(EFFECT_TYPES.includes(effect.type));
+        if (effect.type === 'flag') assert.ok(!requiredFlags.has(effect.flag), 'a chance-based optional check must not block episode completion');
+        if (effect.type === 'item') {
+          assert.ok(Object.hasOwn(QUEST_ITEMS, effect.itemId));
+          assert.equal(effect.count, 1);
+        }
+      }
+    }
+    for (const crossing of episode.traversals || []) {
+      crossings.push(crossing);
+      assert.ok(['climb', 'jump'].includes(crossing.kind));
+      assert.equal(crossing.bidirectional, true);
+      assert.ok(accessible.has(key(crossing.from)) && accessible.has(key(crossing.to)), 'normal routes must remain available');
+      assert.ok(crossing.distanceFeet >= Math.max(Math.abs(crossing.from.x - crossing.to.x), Math.abs(crossing.from.y - crossing.to.y)) * 5);
+      assert.ok(Number.isSafeInteger(crossing.distanceFeet) && crossing.distanceFeet <= 60);
+    }
+  }
+  assert.equal(challenges.length, 3);
+  assert.ok(challenges.some(check => check.tool === 'thieves-tools' && check.mode === 'lock'));
+  assert.equal(crossings.length, 2);
 });
 
 test('original content avoids legacy names and records generated art without claiming human acceptance', () => {

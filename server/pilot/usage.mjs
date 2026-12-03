@@ -12,7 +12,7 @@ export function createUsageLedger(storage, { now = Date.now, limits = {}, author
   function total(data) {
     const values = Object.values(data.requests).filter(entry => entry.status !== 'cancelled');
     return { requests: values.length, tokens: values.reduce((sum, entry) => sum + (entry.actual?.tokens ?? entry.maxTokens), 0),
-      costCents: values.reduce((sum, entry) => sum + (entry.actual?.costCents ?? entry.maxCostCents), 0),
+      costCents: values.reduce((sum, entry) => sum + (entry.actual?.costCents ?? entry.reconciledCostCents ?? entry.maxCostCents), 0),
       pending: values.filter(entry => entry.status === 'reserved').length,
       uncertain: values.filter(entry => entry.status === 'uncertain' || (entry.status === 'settled' && entry.actual.costCents === null)).length };
   }
@@ -30,6 +30,7 @@ export function createUsageLedger(storage, { now = Date.now, limits = {}, author
       if (prior) {
         assert(prior.maxTokens === maxTokens && prior.maxCostCents === maxCostCents && prior.purpose === purpose,
           'REQUEST_ID_CONFLICT', 'The usage request identifier was reused for different work.', 409);
+        storage.writeJson(keyFor(campaignId), data);
         return { ok: true, duplicate: true, status: prior.status, usage: total(data) };
       }
       const usage = total(data);
@@ -53,14 +54,18 @@ export function createUsageLedger(storage, { now = Date.now, limits = {}, author
     return storage.transaction(() => {
       const data = load(campaignId); const entry = data.requests[requestId];
       assert(entry && entry.status !== 'cancelled', 'UNKNOWN_RESERVATION', 'No active reservation exists for this result.', 409);
+      if (entry.reconciledCostCents !== undefined) {
+        assert(costCents === null || costCents === entry.reconciledCostCents, 'USAGE_CONFLICT', 'Provider cost conflicts with reconciled billing.', 409);
+        actual.costCents = entry.reconciledCostCents;
+      }
       if (entry.actual) {
         assert(JSON.stringify(entry.actual) === JSON.stringify(actual), 'USAGE_CONFLICT', 'Provider usage has already been settled with different totals.', 409);
         return { ok: true, duplicate: true, usage: total(data) };
       }
       entry.actual = actual; entry.status = 'settled'; entry.settledAt = now();
-      entry.overrun = actual.tokens > entry.maxTokens || (costCents !== null && costCents > entry.maxCostCents);
+      entry.overrun = actual.tokens > entry.maxTokens || (actual.costCents !== null && actual.costCents > entry.maxCostCents);
       storage.writeJson(keyFor(campaignId), data);
-      if (costCents !== null) onCost({ id: 'ai:' + campaignId + ':' + requestId, campaignId, amountCents: costCents });
+      if (actual.costCents !== null) onCost({ id: 'ai:' + campaignId + ':' + requestId, campaignId, amountCents: actual.costCents });
       return { ok: true, duplicate: false, overrun: entry.overrun, usage: total(data) };
     });
   }
@@ -68,7 +73,7 @@ export function createUsageLedger(storage, { now = Date.now, limits = {}, author
     return storage.transaction(() => {
       const data = load(campaignId); const entry = data.requests[requestId];
       assert(entry, 'UNKNOWN_RESERVATION', 'No reservation exists for this request.', 404);
-      if (entry.status === 'settled') return { ok: true, status: entry.status };
+      if (['settled', 'reconciled'].includes(entry.status)) return { ok: true, status: entry.status };
       if (entry.status !== 'cancelled') entry.status = knownUnbilled ? 'cancelled' : 'uncertain';
       storage.writeJson(keyFor(campaignId), data);
       return { ok: true, status: entry.status, usage: total(data) };
@@ -82,13 +87,17 @@ export function createUsageLedger(storage, { now = Date.now, limits = {}, author
   function reconcileCost(campaignId, requestId, costCents) {
     assert(integer(costCents), 'INVALID_USAGE', 'Actual cost must be an integer number of cents.');
     return storage.transaction(() => {
-      const data = load(campaignId); const entry = data.requests[requestId];
-      assert(entry?.status === 'settled' && entry.actual, 'UNKNOWN_RESERVATION', 'A settled request is required.', 409);
-      if (entry.actual.costCents !== null) {
-        assert(entry.actual.costCents === costCents, 'USAGE_CONFLICT', 'Actual cost has already been recorded.', 409);
+      const data = load(campaignId); expire(data); const entry = data.requests[requestId];
+      assert(entry && ['settled', 'uncertain', 'reconciled'].includes(entry.status), 'UNKNOWN_RESERVATION', 'A finished or uncertain request is required.', 409);
+      const priorCost = entry.actual?.costCents ?? entry.reconciledCostCents;
+      if (priorCost !== undefined && priorCost !== null) {
+        assert(priorCost === costCents, 'USAGE_CONFLICT', 'Actual cost has already been recorded.', 409);
         return { ok: true, duplicate: true };
       }
-      entry.actual.costCents = costCents;
+      if (entry.actual) entry.actual.costCents = costCents;
+      else { entry.reconciledCostCents = costCents; entry.status = 'reconciled'; }
+      entry.reconciledAt = now();
+      entry.overrun = !!entry.overrun || costCents > entry.maxCostCents;
       storage.writeJson(keyFor(campaignId), data);
       onCost({ id: 'ai:' + campaignId + ':' + requestId, campaignId, amountCents: costCents });
       return { ok: true, duplicate: false };

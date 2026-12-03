@@ -106,3 +106,38 @@ test('restart recovery does not replay provider work and distinguishes undispatc
   assert.equal(usage.requests, 1); assert.equal(usage.uncertain, 1); assert.equal(usage.pending, 0);
   assert.equal((await f.narrator.recoverPending()).recovered, 0);
 });
+
+test('paid-episode narration without entitlement falls back before reserving or calling a provider', async t => {
+  let calls = 0;
+  const f = fixture(t, { provider: async () => { calls++; return { text: 'Should never be called' }; } });
+  const record = f.read(); record.game.episodeIndex = 1; f.storage.writeJson('campaign:cmp_1', record);
+  assert.equal((await f.narrator.schedule({ ...f.trigger, episodeIndex: 1 })).reason, 'access-revoked');
+  assert.equal(f.pilot.usage.inspect('host', 'cmp_1').usage.requests, 0);
+  assert.equal(calls, 0);
+});
+
+test('a committed refund cancels paid narration and preserves uncertain billing without appending text', async t => {
+  const { fixture: paymentFixture } = await import('./_fixture.mjs');
+  let narrator, started, finish;
+  const called = new Promise(resolve => { started = resolve; });
+  const f = paymentFixture(t, { onCampaignAccessChange: id => narrator?.invalidate(id) });
+  const record = { id: 'cmp_1', version: 1, hostId: 'host-id', narrationLocale: 'en', members: [{ id: 'host-id', active: true, account: 'host' }],
+    game: { episodeIndex: 1, phase: 'exploration', worldTimeMinutes: 0, chronicle: [], logSequence: 0 } };
+  f.storage.writeJson('campaign:cmp_1', record);
+  const checkout = await f.service.checkout('host', 'narrate'); await f.pay(checkout.sessionId);
+  f.service.claimCampaignEntitlement('host', 'cmp_1');
+  let aborted = false;
+  narrator = createCampaignNarrator({ storage: f.storage, pilot: f.service, available: () => true,
+    provider: (_messages, { signal }) => new Promise(resolve => {
+      finish = resolve; signal.addEventListener('abort', () => { aborted = true; resolve(null); }, { once: true }); started();
+    }) });
+  const pending = narrator.schedule({ campaignId: 'cmp_1', version: 1, episodeIndex: 1, kind: 'episode-start' });
+  await called;
+  await f.webhook('charge.refunded', 'evt_refund_narration', { payment_intent: f.sessions.get(checkout.sessionId).payment_intent, amount_refunded: 1499 });
+  assert.equal((await pending).status, 'fallback');
+  assert.equal(aborted, true);
+  assert.deepEqual(f.storage.readJson('campaign:cmp_1'), record);
+  assert.equal(f.service.usage.inspect('host', 'cmp_1').usage.uncertain, 1);
+  finish({ text: 'Late provider paragraph.' });
+  assert.equal((await narrator.schedule({ campaignId: 'cmp_1', version: 1, episodeIndex: 1, kind: 'encounter-start' })).reason, 'access-revoked');
+});

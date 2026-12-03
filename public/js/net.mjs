@@ -134,6 +134,7 @@ export class Net {
           this.token = null;
           this.account = null;
           this.characters = [];
+          this.pending.clear(); this.stateVersion = 0;
           this.onIdentityChange?.({ server: this.server, account: null });
         }
         // 未登录（含访客态）时的认证错误 → 弹窗内红字提示（访客也有pid，不能以!pid判断）
@@ -147,6 +148,7 @@ export class Net {
         try { sessionStorage.removeItem('auth_prompted'); } catch (e) {}
         this.token = null; this.account = null;
         this.characters = [];
+        this.pending.clear(); this.stateVersion = 0;
         this.onIdentityChange?.({ server: this.server, account: null });
         this.onError && this.onError(msg.msg || '账号已在其他位置登录');
         setTimeout(() => location.reload(), 1800);
@@ -160,14 +162,14 @@ export class Net {
         if (msg.account && msg.account !== this.account) return;
         this.onRosterImport && this.onRosterImport(msg); // R1-33：名册迁移回执
       } else if (msg.t === 's:campaign') {
-        if (msg.account !== undefined && msg.account !== this.account) return;
+        if (msg.account !== this.account) return;
         if (Number.isSafeInteger(msg.stateVersion)) {
           if (msg.stateVersion < this.stateVersion) return;
           this.stateVersion = msg.stateVersion;
         }
         this.onCampaign?.(msg.view);
       } else if (msg.t === 's:campaign-library') {
-        if (msg.account !== undefined && msg.account !== this.account) return;
+        if (msg.account !== this.account) return;
         if (Number.isSafeInteger(msg.stateVersion)) {
           if (msg.stateVersion < this.stateVersion) return;
           this.stateVersion = msg.stateVersion;

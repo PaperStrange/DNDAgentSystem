@@ -1,0 +1,14 @@
+{
+  "title": "Reedwake art direction study",
+  "created": "2026-12-03",
+  "status": "Concept for review; not implemented gameplay or accepted production asset",
+  "provenance": "Original image generated using image_gen; no competitor images supplied as edit references",
+  "purpose": "Evaluate atmosphere, world-first screen composition, party presence, and compact contextual controls",
+  "limitations": [
+    "Concept perspective and high-detail pixel treatment are aspirational, not native 16-pixel tactical atlas output.",
+    "Labels and character names are illustrative, not committed content.",
+    "The actual renderer retains its authoritative tile grid and collision data.",
+    "Does not demonstrate responsive behavior, accessibility, animation, or production effort."
+  ],
+  "sha256": "119222556c8d0e5c5bd5a3ed1259b24d1a3f9ad11bfdc5136ad35070ee71d1a4"
+}

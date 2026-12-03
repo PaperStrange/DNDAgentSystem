@@ -145,7 +145,7 @@ export function advanceCharacter(character, { targetLevel } = {}) {
   const preview = getAdvancementPreview(character, targetLevel);
   if (!preview.ok || character.dead) return preview.ok ? fail('dead-character') : preview;
   const c = copy(character), fresh = createCharacter({ id: c.id, name: c.name, classId: c.classId, level: targetLevel }).character;
-  c.level = targetLevel; c.subclassId = fresh.subclassId; c.maxHp += preview.hpIncrease; c.baseMaxHp += preview.hpIncrease; c.hp += preview.hpIncrease;
+  c.level = targetLevel; c.subclassId = fresh.subclassId; c.maxHp += preview.hpIncrease; c.baseMaxHp += preview.hpIncrease; heal(c, preview.hpIncrease);
   c.features = fresh.features; c.knownSpells = fresh.knownSpells; c.preparedSpells = fresh.preparedSpells; c.domainSpells = fresh.domainSpells;
   for (const level of [1, 2]) c.spellSlots[level] += fresh.maxSpellSlots[level] - c.maxSpellSlots[level];
   c.maxSpellSlots = fresh.maxSpellSlots;
@@ -153,18 +153,20 @@ export function advanceCharacter(character, { targetLevel } = {}) {
   c.maxResources = fresh.maxResources; c.hitDice.available++; c.hitDice.max++;
   return success(c, [event('level-up', { id: c.id, level: targetLevel, newFeatures: preview.newFeatures })]);
 }
-export function checkAbility(character, { ability, skill, dc = 10, rng = Math.random, advantage = false, disadvantage = false, tacticalMind = false, inspiration = false } = {}) {
+export function checkAbility(character, { ability, skill, tool, dc = 10, rng = Math.random, advantage = false, disadvantage = false, tacticalMind = false, inspiration = false, useInspiration = inspiration } = {}) {
   ability ||= SKILL_ABILITIES[skill];
   if (!ABILITIES.includes(ability) || (skill && SKILL_ABILITIES[skill] !== ability) || !Number.isFinite(dc)) return fail('invalid-check');
   const c = copy(character);
   if (skill === 'athletics' && c.features?.includes('remarkable-athlete')) advantage = true;
   if (skill === 'intimidation' && effect(c, 'booming-voice')) advantage = true;
   if (has(c, 'poisoned') || has(c, 'frightened')) disadvantage = true;
-  let bonus = mod(c, ability) + ((c.skills || []).includes(skill) ? pb(c) * ((c.expertise || []).includes(skill) ? 2 : 1) : 0) - 2 * (c.exhaustion || 0);
+  const skillProficient = (c.skills || []).includes(skill), toolProficient = (c.toolProficiencies || []).includes(tool);
+  if (skillProficient && toolProficient) advantage = true;
+  let bonus = mod(c, ability) + (skillProficient ? pb(c) * ((c.expertise || []).includes(skill) ? 2 : 1) : toolProficient ? pb(c) : 0) - 2 * (c.exhaustion || 0);
   const guidance = effect(c, 'guidance');
   if (guidance && guidance.skill === skill) bonus += die(4, rng);
   let roll = rollD20({ rng, advantage, disadvantage, bonus });
-  if (inspiration && c.heroicInspiration) { c.heroicInspiration = false; const natural = die(20, rng); roll = { ...roll, natural, total: natural + bonus, inspiration: true }; }
+  if (roll.total < dc && useInspiration && c.heroicInspiration) roll = rerollInspired(c, roll, rng);
   if (roll.total < dc && tacticalMind && c.features?.includes('tactical-mind') && c.resources.secondWind > 0) {
     roll.tacticalMind = die(10, rng); roll.total += roll.tacticalMind;
     if (roll.total >= dc) c.resources.secondWind--;
@@ -172,6 +174,20 @@ export function checkAbility(character, { ability, skill, dc = 10, rng = Math.ra
   return success(c, [event('ability-check', { id: c.id, ability, skill, dc, ...roll })], { roll, passed: roll.total >= dc });
 }
 export const abilityCheck = checkAbility;
+// Conditional authorization rerolls one failed d20, retaining the other die
+// under Advantage/Disadvantage. The replacement is mandatory, even if worse.
+function rerollInspired(c, roll, rng) {
+  c.heroicInspiration = false;
+  const rolls = [...roll.rolls], index = rolls.indexOf(Math.min(...rolls)), previous = rolls[index];
+  rolls[index] = die(20, rng);
+  const natural = roll.advantage ? Math.max(...rolls) : roll.disadvantage ? Math.min(...rolls) : rolls[0];
+  return { ...roll, rolls, natural, total: natural + roll.total - roll.natural, inspiration: true, replaced: previous };
+}
+function maybeInspireAttack(c, roll, t, opts, rng) {
+  const ac = (t.ac ?? 10) + (effect(t, 'shield-of-faith') ? 2 : 0) + (opts.cover === 'half' ? 2 : opts.cover === 'three-quarters' ? 5 : 0);
+  const hit = roll.natural !== 1 && (roll.natural >= (opts.weapon && c.features?.includes('improved-critical') ? 19 : 20) || roll.total >= ac);
+  return !hit && opts.useInspiration && c.heroicInspiration ? rerollInspired(c, roll, rng) : roll;
+}
 export function savingThrow(character, { ability, dc, rng = Math.random, advantage = false, disadvantage = false, cover = 'none' } = {}) {
   if (!ABILITIES.includes(ability) || !Number.isFinite(dc)) return fail('invalid-save');
   if ((ability === 'STR' || ability === 'DEX') && ['unconscious', 'paralyzed', 'stunned', 'petrified'].some(x => has(character, x))) return { ok: true, passed: false, roll: null, events: [event('save-failed', { id: character.id, ability, dc })] };
@@ -225,9 +241,9 @@ function consume(c, action, { magic = false } = {}) {
   if (!(c.turn.actions > 0)) return 'action-used';
   c.turn.actions--; return null;
 }
-export function takeAction(character, { actionId, bonus = false, rng = Math.random, hiddenAllowed = false, dc = 15, target } = {}) {
+export function takeAction(character, { actionId, bonus = false, rng = Math.random, hiddenAllowed = false, dc = 15, target, useInspiration = false, tacticalMind = false } = {}) {
   const c = copy(character);
-  if (!['dash', 'disengage', 'dodge', 'hide', 'help', 'search'].includes(actionId)) return fail('unsupported-action');
+  if (!['dash', 'disengage', 'dodge', 'hide', 'help', 'search', 'check', 'utilize'].includes(actionId)) return fail('unsupported-action');
   if (bonus && !(c.classId === 'rogue' && c.level >= 2 && ['dash', 'disengage', 'hide'].includes(actionId))) return fail('unsupported-bonus-action');
   if (actionId === 'hide' && !hiddenAllowed) return fail('cannot-hide');
   const err = consume(c, bonus ? 'bonus' : 'action'); if (err) return fail(err);
@@ -236,16 +252,16 @@ export function takeAction(character, { actionId, bonus = false, rng = Math.rand
     const t = copy(target); putEffect(t, { id: 'help', sourceId: c.id, expires: sourceExpiry(c) });
     return success(c, [event('help', { id: c.id, targetId: t.id })], { target: t });
   }
-  if (actionId === 'search') return checkAbility(c, { skill: 'perception', dc, rng });
+  if (actionId === 'search') return checkAbility(c, { skill: 'perception', dc, rng, useInspiration, tacticalMind });
   if (actionId === 'dash') c.turn.movementFeet += effectiveSpeed(c);
   if (actionId === 'disengage' || actionId === 'dodge') putEffect(c, { id: actionId, sourceId: c.id });
-  if (actionId === 'hide') { const check = checkAbility(c, { skill: 'stealth', dc: Math.max(15, dc), rng }); if (check.passed) { c.hidden = true; c.hideDc = check.roll.total; } return success(c, check.events, { passed: check.passed }); }
+  if (actionId === 'hide') { const check = checkAbility(c, { skill: 'stealth', dc: Math.max(15, dc), rng, useInspiration, tacticalMind }); if (check.passed) { check.character.hidden = true; check.character.hideDc = check.roll.total; } return success(check.character, check.events, { passed: check.passed, roll: check.roll }); }
   return success(c, [event(actionId, { id: c.id })]);
 }
 export function moveCharacter(character, { distanceFeet = 0, difficult = false, climbing = false, standing = false, freeMove = false } = {}) {
   const c = copy(character);
-  if (!Number.isFinite(distanceFeet) || distanceFeet < 0 || effectiveSpeed(c) === 0) return fail('invalid-movement');
-  const cost = standing ? Math.floor(effectiveSpeed(c) / 2) : distanceFeet * (1 + (difficult ? 1 : 0) + (climbing && !c.features?.includes('second-story-work') ? 1 : 0));
+  if (!Number.isFinite(distanceFeet) || distanceFeet < 0 || effectiveSpeed(c) === 0 || (standing && !has(c, 'prone'))) return fail('invalid-movement');
+  const cost = standing ? Math.floor(effectiveSpeed(c) / 2) : distanceFeet * (1 + (difficult ? 1 : 0) + (has(c, 'prone') ? 1 : 0) + (climbing && !c.features?.includes('second-story-work') ? 1 : 0));
   if (cost > (freeMove ? c.turn.freeMoveFeet || 0 : c.turn.movementFeet)) return fail('movement-exhausted');
   if (freeMove) c.turn.freeMoveFeet -= cost; else c.turn.movementFeet -= cost; c.turn.movedFeet += distanceFeet;
   if (standing) c.conditions = c.conditions.filter(x => x !== 'prone');
@@ -290,8 +306,8 @@ function distance(a, b, explicit) { if (Number.isFinite(explicit)) return explic
 function sourceExpiry(c, phase = 'start') { return { sourceTurn: (c.turn?.count || 0) + 1, phase }; }
 function attackRoll(c, t, opts, bonus) {
   let advantage = !!opts.advantage || (t.effects || []).some(e => e.id === 'help' && e.sourceId !== c.id) || !!c.hidden || (has(c, 'invisible') && !opts.targetSeesInvisible) || !!c.turn?.steadyAimAdvantage || !!effect(t, 'guiding-bolt') ||
-    (t.effects || []).some(e => e.id === 'vex' && e.sourceId === c.id) || has(t, 'restrained') || has(t, 'unconscious') || has(t, 'paralyzed') || has(t, 'stunned');
-  let disadvantage = !!opts.disadvantage || (has(t, 'invisible') && !opts.seesInvisible) || has(c, 'poisoned') || has(c, 'prone') || has(c, 'restrained') || has(c, 'blinded') || !!effect(c, 'sap') || opts.targetVisible === false;
+    (t.effects || []).some(e => e.id === 'vex' && e.sourceId === c.id) || has(t, 'blinded') || has(t, 'restrained') || has(t, 'unconscious') || has(t, 'paralyzed') || has(t, 'stunned');
+  let disadvantage = !!opts.disadvantage || !!t.hidden || (has(t, 'invisible') && !opts.seesInvisible) || has(c, 'poisoned') || has(c, 'prone') || has(c, 'restrained') || has(c, 'blinded') || !!effect(c, 'sap') || opts.targetVisible === false;
   if (has(c, 'frightened') && opts.fearSourceVisible !== false) disadvantage = true;
   if (effect(t, 'dodge') && !incapacitated(t) && effectiveSpeed(t) > 0 && opts.attackerVisible !== false) disadvantage = true;
   if (has(t, 'prone')) { if (opts.distanceFeet <= 5) advantage = true; else disadvantage = true; }
@@ -307,6 +323,7 @@ export function attack(character, target, opts = {}) {
   if (!target || target.dead) return fail('invalid-target');
   const c = copy(character), t = copy(target), weaponId = opts.weaponId || c.weaponId, w = WEAPONS[weaponId];
   if (!w || !(c.weapons || []).includes(weaponId)) return fail('unsupported-weapon');
+  c.weaponId = weaponId; c.weaponStowed = false; // Equipping a weapon is permitted as part of an attack.
   if (c.droppedWeapon?.id === weaponId) {
     if (distance(c, { id: 'dropped', position: c.droppedWeapon.position }) > 0 || c.turn.objectInteractionUsed) return fail('weapon-dropped');
     c.droppedWeapon = null; c.turn.objectInteractionUsed = true;
@@ -316,7 +333,7 @@ export function attack(character, target, opts = {}) {
       (ranged ? !w.range || distanceFeet > w.range[1] : distanceFeet > w.reach)) return fail('target-out-of-range');
   if (opts.reaction && (ranged || !opts.opportunityTrigger)) return fail('reaction-trigger-required');
   if (w.ammo && !(c.ammo?.[w.ammo] > 0)) return fail('ammunition-empty');
-  if (opts.thrown && !(c.thrownWeapons?.[weaponId] > 0)) return fail('weapon-unavailable');
+  if (opts.thrown && (!w.thrown || !(c.thrownWeapons?.[weaponId] > 0))) return fail('weapon-unavailable');
   let ability = w.ranged ? 'DEX' : 'STR'; if (w.finesse && mod(c, 'DEX') > mod(c, 'STR')) ability = 'DEX';
   const extra = !!opts.extraLightAttack;
   if (extra && (!w.light || !c.turn.lightWeaponId || c.turn.lightWeaponId === weaponId || c.turn.lightExtraUsed || opts.reaction)) return fail('light-attack-unavailable');
@@ -326,7 +343,8 @@ export function attack(character, target, opts = {}) {
   if (extra) c.turn.lightExtraUsed = true; else if (w.light && !opts.reaction) c.turn.lightWeaponId = weaponId;
   if (w.ammo) c.ammo[w.ammo]--; if (opts.thrown) c.thrownWeapons[weaponId]--;
   const rng = opts.rng || Math.random, turnId = opts.turnId ?? c.turn.id;
-  const roll = attackRoll(c, t, { ...opts, rng, ranged, distanceFeet, disadvantage: opts.disadvantage || (ranged && distanceFeet > w.range[0]) || (w.heavy && c.stats[ability] < 13) }, mod(c, ability) + pb(c));
+  let roll = attackRoll(c, t, { ...opts, rng, ranged, distanceFeet, disadvantage: opts.disadvantage || (ranged && distanceFeet > w.range[0]) || (w.heavy && c.stats[ability] < 13) }, mod(c, ability) + pb(c));
+  roll = maybeInspireAttack(c, roll, t, { ...opts, weapon: true }, rng);
   const critical = roll.natural >= (c.features?.includes('improved-critical') ? 19 : 20) || ((has(t, 'unconscious') || has(t, 'paralyzed')) && distanceFeet <= 5 && roll.natural !== 1);
   const ac = (t.ac || 10) + (effect(t, 'shield-of-faith') ? 2 : 0) + (opts.cover === 'half' ? 2 : opts.cover === 'three-quarters' ? 5 : 0);
   const hit = roll.natural !== 1 && (roll.natural === 20 || (c.features?.includes('improved-critical') && roll.natural === 19) || roll.total >= ac);
@@ -344,7 +362,7 @@ export function attack(character, target, opts = {}) {
   let out = applied.character; events.push(...applied.events);
   if (hit && c.masteries?.includes(weaponId)) {
     if (w.mastery === 'sap') putEffect(out, { id: 'sap', sourceId: c.id, expires: sourceExpiry(c) });
-    if (w.mastery === 'slow' && applied.damage > 0) putEffect(out, { id: 'slow', sourceId: c.id, expires: sourceExpiry(c) });
+    if (w.mastery === 'slow' && applied.damage > 0) { if (!effect(out, 'slow') && out.turn) out.turn.movementFeet = Math.max(0, out.turn.movementFeet - 10); putEffect(out, { id: 'slow', sourceId: c.id, expires: sourceExpiry(c) }); }
     if (w.mastery === 'vex' && applied.damage > 0) putEffect(out, { id: 'vex', sourceId: c.id, expires: sourceExpiry(c, 'end') });
   }
   if (hit && critical && c.features?.includes('remarkable-athlete')) c.turn.freeMoveFeet = Math.floor(effectiveSpeed(c) / 2);
@@ -408,7 +426,8 @@ export function castSpell(character, opts = {}) {
         const result = applyDamage(t, { amount, type: spell.id === 'sacred-flame' ? 'radiant' : 'necrotic', rng }); t = result.character; events.push(...result.events); break;
       }
       case 'guiding-bolt': {
-        const dist = distance(c, t, opts.distanceFeet), roll = attackRoll(c, t, { ...opts, rng, ranged: true, distanceFeet: dist }, pb(c) + mod(c, 'WIS'));
+        const dist = distance(c, t, opts.distanceFeet); let roll = attackRoll(c, t, { ...opts, rng, ranged: true, distanceFeet: dist }, pb(c) + mod(c, 'WIS'));
+        roll = maybeInspireAttack(c, roll, t, opts, rng);
         const ac = t.ac + (effect(t, 'shield-of-faith') ? 2 : 0) + (opts.cover === 'half' ? 2 : opts.cover === 'three-quarters' ? 5 : 0);
         const hit = roll.natural !== 1 && (roll.natural === 20 || roll.total >= ac), critical = hit && (roll.natural === 20 || ((has(t, 'unconscious') || has(t, 'paralyzed')) && dist <= 5));
         if (hit) { const amount = rollDice(`${(level + 3) * (critical ? 2 : 1)}d6`, { rng }).total;
@@ -480,7 +499,7 @@ export function useFeature(character, opts = {}) {
     if (opts.mode === 'potion') { c.equipment.potion--; const target = opts.target?.id === c.id || !opts.target ? c : copy(opts.target);
       if (distance(c, target, opts.distanceFeet) > 5 || target.dead) return fail('invalid-target');
       const amount = heal(target, rollDice('2d4+2', { rng }).total); return success(c, [event('heal', { id: c.id, targetId: target.id, amount })], { target }); }
-    return checkAbility(c, { ability: 'DEX', skill: 'sleight-of-hand', dc: opts.dc ?? 15, rng, advantage: ['lock', 'trap'].includes(opts.mode) });
+    return checkAbility(c, { ability: 'DEX', skill: 'sleight-of-hand', tool: ['lock', 'trap'].includes(opts.mode) ? 'thieves-tools' : undefined, dc: opts.dc ?? 15, rng, useInspiration: opts.useInspiration, tacticalMind: opts.tacticalMind });
   }
   if (['cunning-dash', 'cunning-disengage', 'cunning-hide'].includes(id)) return takeAction(c, { ...opts, actionId: id.slice(8), bonus: true });
   if (!['divine-spark', 'turn-undead', 'preserve-life'].includes(id) || !c.features?.includes(id) || !(c.resources.channelDivinity > 0)) return fail('feature-unavailable');
@@ -518,12 +537,15 @@ export function useFeature(character, opts = {}) {
 export function reconcileEffects(actors, { sourceId, phase, rng = Math.random, elapsedRounds = 0 } = {}) {
   const out = actors.map(copy), byId = new Map(out.map(c => [c.id, c])), events = [];
   for (const c of out) {
+    if (c.concentration && elapsedRounds > 0) { c.concentration.remainingRounds -= elapsedRounds; if (c.concentration.remainingRounds <= 0) { events.push(event('concentration-ended', { id: c.id, spellId: c.concentration.spellId })); c.concentration = null; } }
     const keep = [];
     for (const e of c.effects || []) {
       const source = byId.get(e.sourceId);
       let expired = !!e.concentrationToken && (!source || incapacitated(source) || source.concentration?.token !== e.concentrationToken);
+      if (elapsedRounds > 0 && (e.expires || ['dodge', 'disengage'].includes(e.id))) expired = true;
       if (e.expires && sourceId === e.sourceId && phase === e.expires.phase && (source?.turn?.count || 0) >= e.expires.sourceTurn) expired = true;
-      if (e.id === 'turned' && (!source || incapacitated(source))) expired = true;
+      if (e.expires && source?.departed) expired = true;
+      if (e.id === 'turned' && (!source || source.departed || incapacitated(source))) expired = true;
       if (e.remainingRounds != null) {
         if (elapsedRounds > 0) e.remainingRounds -= elapsedRounds;
         else if (phase === 'end' && sourceId === c.id) e.remainingRounds--;
@@ -559,7 +581,7 @@ export function longRest(character, { elapsedHours = 8, sleepHours = 6, nowHours
   const c = copy(character);
   if (c.dead || c.hp <= 0 || interrupted || elapsedHours < 8 + interruptions || sleepHours < 6 || !Number.isFinite(nowHours) ||
       (c.lastLongRestEndHours != null && nowHours - c.lastLongRestEndHours < 16)) return fail('invalid-long-rest');
-  c.maxHp = c.baseMaxHp; c.hp = c.maxHp; c.tempHp = 0; c.hitDice.available = c.hitDice.max;
+  c.maxHp = c.baseMaxHp; heal(c, c.maxHp); c.tempHp = 0; c.hitDice.available = c.hitDice.max;
   c.spellSlots = copy(c.maxSpellSlots); c.resources = copy(c.maxResources); c.concentration = null;
   c.effects = (c.effects || []).filter(e => !['aid', 'bless', 'bane', 'guidance', 'shield-of-faith', 'light', 'booming-voice', 'sap', 'vex', 'guiding-bolt', 'slow', 'dodge', 'disengage'].includes(e.id));
   c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1); c.heroicInspiration = true; c.lastLongRestEndHours = nowHours + elapsedHours;
@@ -569,7 +591,9 @@ export function longRest(character, { elapsedHours = 8, sleepHours = 6, nowHours
 export function resolveAttackRoll(character, target, { bonus = 0, ...options } = {}) {
   const c = copy(character), t = copy(target);
   const dist = distance(c, t, options.distanceFeet);
-  const roll = attackRoll(c, t, { ...options, rng: options.rng || Math.random, distanceFeet: dist }, bonus);
+  const random = options.rng || Math.random;
+  let roll = attackRoll(c, t, { ...options, rng: random, distanceFeet: dist }, bonus);
+  roll = maybeInspireAttack(c, roll, t, options, random);
   const ac = (t.ac || 10) + (effect(t, 'shield-of-faith') ? 2 : 0) + (options.cover === 'half' ? 2 : options.cover === 'three-quarters' ? 5 : 0);
   const hit = roll.natural !== 1 && (roll.natural === 20 || roll.total >= ac);
   const critical = hit && (roll.natural === 20 || ((has(t, 'unconscious') || has(t, 'paralyzed')) && dist <= 5));

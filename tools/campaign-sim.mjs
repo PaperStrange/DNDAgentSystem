@@ -55,13 +55,17 @@ function paths(view, actor) {
   return [...result.values()].filter(point => !point.occupied);
 }
 
-export function runCampaignSimulation({ players = 2, branch = 0, seed = 421, onProgress = () => {}, keepDirectory = false } = {}) {
+export function runCampaignSimulation({ players = 2, composition, branch = 0, seed = 421, onProgress = () => {}, keepDirectory = false } = {}) {
   assert.ok([2, 3, 4, 5].includes(players));
+  assert.ok(Number.isSafeInteger(seed) && seed > 0 && seed <= 0xffffffff);
+  assert.ok(Number.isSafeInteger(branch) && branch >= 0 && branch <= 1);
   const startedAt = performance.now(), directory = mkdtempSync(join(tmpdir(), 'lantern-road-sim-'));
-  let store, service, campaignId, commandCount = 0, reconnectCount = 0, combatCount = 0;
+  let store, service, campaignId, commandCount = 0, reconnectCount = 0, combatCount = 0, returningToCamp = false;
   const accounts = Array.from({ length: players }, (_, index) => 'sim-player-' + index);
-  const presets = players === 2 ? ['fighter', 'cleric'] : ['fighter', 'rogue', 'cleric', 'fighter', 'cleric'];
-  const ids = new Map(), accountById = new Map(), reports = [], transcript = [];
+  const presets = composition || (players === 2 ? ['fighter', 'cleric'] : ['fighter', 'rogue', 'cleric', 'fighter', 'cleric'].slice(0, players));
+  assert.equal(presets.length, players);
+  assert.ok(presets.every(preset => ['fighter', 'rogue', 'cleric'].includes(preset)));
+  const ids = new Map(), accountById = new Map(), reports = [], encounterReports = [], transcript = [];
   const seededEngine = { ...realEngine, createCampaignGame: options => realEngine.createCampaignGame({ ...options, seed }) };
   const setup = () => {
     store = new Storage(directory, { migrate: false });
@@ -73,7 +77,7 @@ export function runCampaignSimulation({ players = 2, branch = 0, seed = 421, onP
   const command = (account, t, payload = {}, expectedFailure = false) => {
     if (++commandCount > 6000) throw new Error('Simulation exceeded command budget: ' + JSON.stringify({ phase: view()?.phase, episode: view()?.episode, last: transcript.slice(-8) }));
     const result = service.dispatch({ account, pid: 'pid-' + account, name: account }, { t: 'campaign:' + t, ...(campaignId ? { campaignId } : {}), ...payload });
-    transcript.push({ account, t, ...payload, ok: result.ok, code: result.code });
+    transcript.push({ account, t, ...payload, ok: result.ok, code: result.code, episode: result.view?.game?.episode?.index });
     if (!result.ok && !expectedFailure) throw new Error('Rejected simulation action: ' + JSON.stringify(transcript.at(-1)) + ' ' + result.err);
     return result;
   };
@@ -125,10 +129,11 @@ export function runCampaignSimulation({ players = 2, branch = 0, seed = 421, onP
     combatCount++;
     onProgress({ stage: 'combat', players, branch, episode: original.episode.id, encounter: encounterBefore });
     reload(); // A real close/reopen during every encounter, without resetting RNG.
-    let loops = 0;
+    let loops = 0, rounds = original.turn?.round || 1;
     while (view().phase === 'combat') {
       if (++loops > 400) throw new Error('Combat deadlock: ' + JSON.stringify({ encounter: encounterBefore, state: view(), recent: transcript.slice(-6) }));
       const state = view();
+      rounds = Math.max(rounds, state.turn?.round || 1);
       if (state.reaction) {
         act(accountById.get(state.reaction.memberId), { type: 'reaction', reactionId: state.reaction.id, accept: true });
         continue;
@@ -137,32 +142,69 @@ export function runCampaignSimulation({ players = 2, branch = 0, seed = 421, onP
       if (!account) { act(accounts[0], { type: 'enemy-turn' }); continue; }
       let own = view(account), me = own.me;
       if (!alive(me)) { act(account, { type: 'endturn' }); continue; }
+      if (me.droppedWeapon && distance(me.position, me.droppedWeapon.position) <= 5 && !me.turn.objectInteractionUsed) {
+        act(account, { type: 'pickup' }); continue;
+      }
+      if (me.conditions.includes('prone') && me.turn.movementFeet >= 15) {
+        act(account, { type: 'stand' }); continue;
+      }
       if (me.classId === 'fighter' && me.hp <= me.maxHp - 5 && me.turn.bonusActions > 0 && me.resources.secondWind > 0) {
         act(account, { type: 'feature', featureId: 'second-wind' }); continue;
       }
       const hurt = reviveTarget(own);
+      if (hurt?.hp === 0 && own.supplies.potion > 0 && me.turn.bonusActions > 0
+          && distance(me.position, hurt.position) <= 5 && sight(own, me.position, hurt.position)) {
+        act(account, { type: 'potion', targetId: hurt.id }); continue;
+      }
+      if (me.hp <= Math.ceil(me.maxHp / 3) && own.supplies.potion > 0 && me.turn.bonusActions > 0) {
+        act(account, { type: 'potion', targetId: me.id }); continue;
+      }
+      if (me.classId === 'cleric' && me.level >= 2 && hurt && hurt.id !== me.id && me.turn.actions > 0 && me.resources.channelDivinity > 0
+          && hurt.hp <= hurt.maxHp - 5 && distance(me.position, hurt.position) <= 30 && sight(own, me.position, hurt.position)) {
+        const featureId = me.level === 3 && hurt.hp <= Math.floor(hurt.maxHp / 2) - 4 ? 'preserve-life' : 'divine-spark';
+        const support = act(account, { type: 'feature', featureId, targetId: hurt.id }, true);
+        if (support.ok) continue;
+      }
       if (me.classId === 'cleric' && hurt && (hurt.hp === 0 || hurt.hp <= Math.ceil(hurt.maxHp / 3)) && me.turn.bonusActions > 0
           && (me.resources.magicInitiate > 0 || me.spellSlots[1] > 0) && distance(me.position, hurt.position) <= 60 && sight(own, me.position, hurt.position)) {
         const healing = act(account, { type: 'cast', spellId: 'healing-word', targetId: hurt.id, useMagicInitiate: me.resources.magicInitiate > 0 }, true);
         if (healing.ok) continue;
       }
       own = view(account); me = own.me;
+      const rescue = own.interactables.find(target => target.id === 'p3-rescue-cradle');
+      if (me.classId === 'rogue' && me.level === 3 && encounterBefore === 'p3-ribbons' && me.turn.bonusActions > 0
+          && rescue && !rescue.checks[0].resolved && me.hp > me.maxHp / 2) {
+        if (distance(me.position, rescue.position) <= 5 && sight(own, me.position, rescue.position)) {
+          act(account, { type: 'feature', featureId: 'fast-hands', targetId: rescue.id, checkId: rescue.checks[0].id, mode: 'lock', useInspiration: true }); continue;
+        }
+        if (me.turn.movementFeet > 0 && moveToward(account, rescue.position, { combat: true, needSight: true })) continue;
+      }
       const enemies = own.actors.filter(a => a.kind === 'monster' && alive(a) && a.id.startsWith(encounterBefore + ':'))
         .sort((a, b) => distance(me.position, a.position) - distance(me.position, b.position) || a.hp - b.hp);
       if (!enemies.length) throw new Error('Combat has no active enemy but has not ended');
       const target = enemies[0];
+      if (me.classId === 'rogue' && me.turn.lightWeaponId && !me.turn.lightExtraUsed && distance(me.position, target.position) <= 5 && sight(own, me.position, target.position)) {
+        act(account, { type: 'attack', weaponId: 'dagger', targetId: target.id, extraLightAttack: true, useInspiration: true }); continue;
+      }
       if (me.turn.actions > 0 || me.turn.extraNonMagicActions > 0) {
+        if (me.classId === 'rogue' && me.level >= 3 && !me.turn.steadyAim && me.turn.movedFeet === 0 && me.turn.bonusActions > 0
+            && (distance(me.position, target.position) <= 5 || me.ammo.arrows > 0 && distance(me.position, target.position) <= 80) && sight(own, me.position, target.position)) {
+          act(account, { type: 'feature', featureId: 'steady-aim' }); continue;
+        }
         if (me.classId === 'cleric') {
           if (distance(me.position, target.position) <= 60 && sight(own, me.position, target.position)) {
-            const damagingSpell = me.turn.actions > 0 && me.spellSlots[1] > 1 && target.hp >= 10 ? 'guiding-bolt' : 'sacred-flame';
-            act(account, { type: 'cast', spellId: damagingSpell, targetId: target.id }); continue;
+            const damagingSpell = me.turn.actions > 0 && me.spellSlots[1] > 0 && target.hp >= 7
+              && me.lastSpellSlotTurnId !== own.turn.id ? 'guiding-bolt' : 'sacred-flame';
+            act(account, { type: 'cast', spellId: damagingSpell, targetId: target.id, useInspiration: true }); continue;
           }
           if (me.turn.movementFeet > 0 && moveToward(account, target.position, { range: 60, combat: true, needSight: true })) continue;
         } else {
-          const weaponId = me.classId === 'rogue' && distance(me.position, target.position) > 5 && me.ammo.arrows > 0 ? 'shortbow' : me.weaponId;
+          const weaponId = me.classId === 'rogue'
+            ? (distance(me.position, target.position) > 5 && me.ammo.arrows > 0 ? 'shortbow' : 'shortsword')
+            : me.weaponId;
           const weapon = WEAPONS[weaponId], range = weapon.ranged ? weapon.range[0] : weapon.reach;
           if (distance(me.position, target.position) <= range && sight(own, me.position, target.position)) {
-            act(account, { type: 'attack', weaponId, targetId: target.id }); continue;
+            act(account, { type: 'attack', weaponId, targetId: target.id, useInspiration: true }); continue;
           }
           if (me.turn.movementFeet > 0 && moveToward(account, target.position, { range, combat: true, needSight: true })) continue;
         }
@@ -175,6 +217,72 @@ export function runCampaignSimulation({ players = 2, branch = 0, seed = 421, onP
     }
     if (view().phase === 'defeat') throw new Error('Party defeated: ' + JSON.stringify({ players, branch, seed, episode: original.episode.id, actors: view().actors.filter(a => a.kind === 'player'), recent: transcript.slice(-8) }));
     assert.ok(read().game.clearedEncounters.includes(encounterBefore));
+    encounterReports.push({ episode: original.episode.id, encounter: encounterBefore, rounds, commands: loops,
+      hpBefore: original.actors.filter(actor => actor.kind === 'player').map(actor => actor.hp),
+      hpAfter: view().actors.filter(actor => actor.kind === 'player').map(actor => actor.hp) });
+    recoverParty();
+    if (!returningToCamp && accounts.some(account => { const me = view(account).me; return alive(me) && me.hp <= me.maxHp * 0.65 && me.hitDice.available > 0; })) {
+      returningToCamp = true;
+      try { restAtCamp(); } finally { returningToCamp = false; }
+    }
+  }
+  function approach(account, destination, options = {}) {
+    const range = options.range ?? 5;
+    for (let attempts = 0; ; attempts++) {
+      assert.ok(attempts < 100, 'approach must reach its requested range');
+      if (view().phase === 'combat') { combat(); continue; }
+      if (distance(view(account).me.position, destination) <= range && (!options.needSight || sight(view(account), view(account).me.position, destination))) return;
+      moveToward(account, destination, options);
+    }
+  }
+  function recoverParty() {
+    // Healing and standing are real commands. In particular, an unconscious
+    // host cannot be silently teleported to the next story interaction.
+    for (const targetAccount of accounts) {
+      const target = view(targetAccount).me;
+      if (target.dead || target.hp > 0) continue;
+      const healer = accounts.find(account => {
+        const me = view(account).me;
+        return alive(me) && me.classId === 'cleric' && (me.resources.magicInitiate > 0 || me.spellSlots[1] > 0);
+      });
+      if (healer) {
+        const state = view(healer);
+        if (distance(state.me.position, target.position) > 60 || !sight(state, state.me.position, target.position)) approach(healer, target.position, { range: 60, needSight: true });
+        act(healer, { type: 'cast', spellId: 'healing-word', targetId: target.id, useMagicInitiate: view(healer).me.resources.magicInitiate > 0 });
+      } else if (view().supplies.potion > 0) {
+        const helper = accounts.find(account => alive(view(account).me));
+        assert.ok(helper, 'a conscious companion must administer the potion');
+        if (distance(view(helper).me.position, target.position) > 5) approach(helper, target.position);
+        act(helper, { type: 'potion', targetId: target.id });
+      } else {
+        assert.fail('No healing resource remains for downed companion: ' + JSON.stringify({ target, players, seed, episode: view().episode.id }));
+      }
+      assert.ok(alive(view(targetAccount).me), 'recovery must actually restore consciousness');
+    }
+    for (const account of accounts) if (alive(view(account).me) && view(account).me.conditions.includes('prone')) act(account, { type: 'stand' });
+    for (const account of accounts) {
+      const me = view(account).me;
+      if (alive(me) && me.droppedWeapon && distance(me.position, me.droppedWeapon.position) <= 5) act(account, { type: 'pickup' });
+    }
+  }
+  function authoredCheck(target) {
+    for (const check of target.checks || []) {
+      if (view().interactables.find(item => item.id === target.id)?.checks.find(item => item.id === check.id)?.resolved) continue;
+      const preferred = check.tool ? 'rogue' : check.ability === 'INT' ? 'fighter' : 'cleric';
+      const account = accounts.find(account => alive(view(account).me) && view(account).me.classId === preferred)
+        || (!check.tool && accounts.find(account => alive(view(account).me)));
+      if (!account) continue;
+      if (distance(view(account).me.position, target.position) > 5 || !sight(view(account), view(account).me.position, target.position)) approach(account, target.position, { needSight: true });
+      if (view().phase === 'combat') combat();
+      if (view().interactables.find(item => item.id === target.id)?.checks.find(item => item.id === check.id)?.resolved) continue;
+      const fastHands = check.mode && view(account).me.level === 3;
+      const action = { type: fastHands ? 'feature' : 'check', ...(fastHands ? { featureId: 'fast-hands', mode: check.mode } : {}),
+        targetId: target.id, checkId: check.id, tacticalMind: view(account).me.classId === 'fighter' && view(account).me.level >= 2, useInspiration: true };
+      act(account, action);
+      const beforeRepeat = read();
+      assert.equal(act(account, action, true).code, 'CHECK_RESOLVED');
+      assert.deepEqual(read(), beforeRepeat, 'a repeated challenge cannot duplicate supplies, time, or chronicle');
+    }
   }
   function travel(destination) {
     let guard = 0;
@@ -198,10 +306,14 @@ export function runCampaignSimulation({ players = 2, branch = 0, seed = 421, onP
       let state = view(account), me = state.me;
       if (!alive(me)) continue;
       const camp = CAMPAIGN.episodes[state.episode.index].camp.position;
-      if (state.phase !== 'camp' && distance(me.position, camp) > 5) moveToward(account, camp);
+      if (state.phase !== 'camp' && distance(me.position, camp) > 5) approach(account, camp);
       state = view(account); me = state.me;
       if (state.phase !== 'camp' && distance(me.position, camp) > 5) continue;
       if (long) {
+        // Continuing on the next eligible day is an explicit camp wait, not a
+        // resource reset disguised as advancement or a patched test clock.
+        const remaining = me.lastLongRestEndHours == null ? 0 : 16 - (state.worldTimeMinutes / 60 - me.lastLongRestEndHours);
+        if (remaining > 0) act(account, { type: 'wait', hours: Math.ceil(remaining) });
         const rested = act(account, { type: 'rest', kind: 'long' }, true);
         if (rested.ok) continue;
       }
@@ -237,6 +349,7 @@ export function runCampaignSimulation({ players = 2, branch = 0, seed = 421, onP
         assert.equal(repeat.code, 'ALREADY_RESOLVED');
         assert.deepEqual(read(), beforeRepeat, 'a repeated choice cannot duplicate inventory, decisions, or chronicle');
         assert.equal(view().completedEpisodes.length, index, 'private progress cannot finish the episode early');
+        authoredCheck(target);
       }
       for (const encounter of chapter.encounters) {
         if (read().game.clearedEncounters.includes(encounter.id)) continue;
@@ -251,13 +364,25 @@ export function runCampaignSimulation({ players = 2, branch = 0, seed = 421, onP
         }
         if (index < 3) restAtCamp();
       }
+      for (const traversal of chapter.traversals || []) {
+        const account = accounts.find(account => alive(view(account).me) && view(account).me.classId === 'rogue') || accounts[0];
+        approach(account, traversal.from, { range: 0 });
+        act(account, { type: 'traverse', traversalId: traversal.id });
+        assert.deepEqual(view(account).me.position, traversal.to);
+        act(account, { type: 'traverse', traversalId: traversal.id });
+        assert.deepEqual(view(account).me.position, traversal.from, 'authored optional crossings must work in both directions');
+      }
       assert.ok(view().objectives.every(objective => objective.complete), chapter.id + ' has unfinished objectives');
       travel(chapter.exit.position);
       act(accounts[0], { type: 'interact', targetId: 'exit' });
       assert.deepEqual(view().completedEpisodes, CAMPAIGN.episodes.slice(0, index + 1).map(episode => episode.id));
       checkPrivacy(); reload();
       reports.push({ episode: chapter.id, level: chapter.level, commands: commandCount - priorCommands, encounters: combatCount - priorCombat,
-        survivors: view().actors.filter(a => a.kind === 'player' && !a.dead).length });
+        survivors: view().actors.filter(a => a.kind === 'player' && !a.dead).length,
+        usedFeatures: [...new Set(transcript.filter(item => item.ok && item.episode === index && item.action?.type === 'feature').map(item => item.action.featureId))],
+        checks: read().game.checkAttempts.filter(item => [...chapter.npcs, ...chapter.interactables].some(target => target.id === item.targetId)),
+        traversals: [...new Set(transcript.filter(item => item.ok && item.episode === index && item.action?.type === 'traverse').map(item => item.action.traversalId))],
+        castSpells: [...new Set(transcript.filter(item => item.ok && item.episode === index && item.action?.type === 'cast').map(item => item.action.spellId))] });
       onProgress({ stage: 'episode-complete', ...reports.at(-1), players, branch });
       if (index === 3) break;
       restAtCamp({ long: true });
@@ -295,12 +420,20 @@ export function runCampaignSimulation({ players = 2, branch = 0, seed = 421, onP
       : { 'road-charter': 'share', 'orchard-route': 'seasonal', 'rain-allocation': 'gardens', 'road-pattern': 'many-lights' };
     assert.deepEqual(final.decisions, expectedDecisions);
     assert.ok(final.actors.filter(actor => actor.kind === 'player' && !actor.dead).every(actor => actor.level === 3));
-    return { ok: true, players, branch, seed, commandCount, reconnectCount, combatCount, episodes: reports,
+    const completionEvents = final.chronicle.filter(event => event.key === 'episode.complete');
+    assert.equal(completionEvents.length, 4, 'completed episode chronicles are written exactly once');
+    assert.equal(final.chronicle.filter(event => event.key === 'milestone.confirmed').length, 3);
+    assert.equal(new Set(final.chronicle.map(event => event.id)).size, final.chronicle.length, 'chronicle IDs must remain unique across SQLite reloads');
+    return { ok: true, players, composition: presets, branch, seed, commandCount, reconnectCount, combatCount, episodes: reports, encounters: encounterReports,
       decisions: final.decisions, finalLevels: final.actors.filter(a => a.kind === 'player').map(a => a.level),
-      finalHp: final.actors.filter(a => a.kind === 'player').map(a => a.hp), runtimeMs: Math.round(performance.now() - startedAt),
+      finalHp: final.actors.filter(a => a.kind === 'player').map(a => a.hp), chronicleEvents: final.chronicle.length,
+      restCommands: transcript.filter(item => item.ok && item.action?.type === 'rest').length,
+      waitCommands: transcript.filter(item => item.ok && item.action?.type === 'wait').length,
+      worldTimeHours: final.worldTimeMinutes / 60,
+      runtimeMs: Math.round(performance.now() - startedAt),
       humanPlaytest: false, ...(keepDirectory ? { directory } : {}) };
   } catch (error) {
-    error.message += '\nSimulation context: ' + JSON.stringify({ players, branch, seed, commandCount, phase: campaignId ? view()?.phase : null, recent: transcript.slice(-6) });
+    error.message += '\nSimulation context: ' + JSON.stringify({ players, composition: presets, branch, seed, commandCount, phase: campaignId ? view()?.phase : null, recent: transcript.slice(-6) });
     throw error;
   } finally { store?.close(); if (!keepDirectory) rmSync(directory, { recursive: true, force: true }); }
 }
@@ -308,7 +441,8 @@ export function runCampaignSimulation({ players = 2, branch = 0, seed = 421, onP
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const option = name => { const index = process.argv.indexOf(name); return index >= 0 ? process.argv[index + 1] : undefined; };
   try {
-    const result = runCampaignSimulation({ players: Number(option('--players') || 2), branch: Number(option('--branch') || 0), seed: Number(option('--seed') || 421),
+    const composition = option('--composition')?.split(',');
+    const result = runCampaignSimulation({ players: Number(option('--players') || composition?.length || 2), composition, branch: Number(option('--branch') || 0), seed: Number(option('--seed') || 421),
       onProgress: event => console.error(JSON.stringify(event)) });
     if (option('--output')) writeFileSync(option('--output'), JSON.stringify(result, null, 2) + '\n');
     console.log(JSON.stringify(result, null, 2));

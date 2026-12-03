@@ -1,42 +1,53 @@
-# Reconstruction implementation status
+# Lantern Road v2 implementation status
 
-> This document records the earlier foundation delivery at `7e27dfb`. The latest unfinished campaign implementation is preserved in the [Lantern Road checkpoint](../checkpoints/lantern-road-checkpoint.md), including verification evidence and the remaining work. Read that checkpoint first.
+Updated 2026-12-03 for `codex/lantern-road-v2`. The [previous checkpoint](../checkpoints/lantern-road-checkpoint.md) is preserved as historical evidence; it is no longer the current work status. This document describes implemented software and observed checks, not a claim that the full product/human/commercial roadmap is complete.
 
-This change implements the immediate engineering repairs and the first durable-server foundation from [the reconstruction plan](../plans/reconstruction-plan.md). It does **not** complete the six-milestone roadmap or establish SRD 5.2.1 conformance. Saves are explicitly tagged `legacy-prototype`; no existing character is silently converted to revised rules.
+The original bilingual campaign is the default browser product. The old commercial-adventure prototype is disabled unless the operator explicitly sets `DND_ENABLE_LEGACY=1`; legacy characters and archives are never silently converted to the `srd-5.2.1` ruleset.
 
-## Implemented
+## Delivered systems
 
-| Area | Delivered behavior | Evidence |
+| Area | Implemented behavior | Evidence / limits |
 | --- | --- | --- |
-| Character integrity | Strict flexible-bonus and XP validation; dead-character checks at save, ready, and start; replacement after death preserves the old record | `tests/reconstruction/character-integrity.test.mjs` |
-| Goal authority | Executable catalog goals in online/offline modes; ending predicates cannot be claimed early; actual healing credited to the healer | `tests/reconstruction/goals-tuning.test.mjs` |
-| Late AI results | Encounter tuning freezes at play; lifecycle fences prevent stale results from editing a different chapter/game; narration commits through the runtime | Goal/tuning and director lifecycle regressions |
-| Identity | Credentials bind to canonical server destinations; local rosters, chronicles, and diagnostics bind to server/account; legacy local data remains an exportable archive | Client identity regressions and browser smoke |
-| Authentication | Asynchronous scrypt; per-IP, per-account and concurrent-hash limits; transactional registration and visible failure | Authentication unit tests and real WebSocket auth journey |
-| Protocol | Version 1 envelopes, request IDs, durable acknowledgements, state versions, stale-state rejection, duplicate receipts, payload validation | Real-server durability and protocol validation tests |
-| Persistence | SQLite WAL/FULL transactions cover accounts, characters, active rooms, RNG, progression, and command receipts; reconnect or password login resumes a saved room | Hard-kill/restart and injected write-failure tests |
-| Recovery | Consistent online backups; stopped-server restore with integrity/schema validation and a recovery copy of the replaced database | Backup/restore regressions |
-| Mobile and lifecycle | Scrollable onboarding, reachable controls, browser zoom, focus, reduced motion, and complete game-screen disposal; manual play default | Chromium journeys at 320×568, 390×844 and 1280×800 |
-| AI budgets | Bounded queue/concurrency, deadlines, cancellation API, input/output/response bounds, aggregate usage and complete null/fallback behavior | LLM client regressions |
-| CI | Locked installs, fixed `ws`, actual multiplayer and browser journeys, strict content validation, event-scoped compliance | CI workflow and gate self-tests |
+| Campaign and content | Free prologue plus three original episodes, seven encounters, civic branches, dialogue, authored interactions/checks, climbing routes, private objectives and persistent chronicles | Content/engine/playthrough tests; human pacing and quality remain unmeasured |
+| Rules and advancement | Fixed Human Fighter/Rogue/Cleric presets; level 1–3 Champion/Thief/Life Domain progression; bounded spells/features, individual initiative, action economy, reactions, concentration, death and rests | [Conformance matrix](rules-conformance.md); supported subset only, including disclosed grid/action/Inspiration restrictions |
+| Campaign identity | Account-private campaign library, invitations, active membership, host transfer, removal, durable reconnect, read-only completed records and private-state filtering | Real HTTP/WebSocket transport, service and restart tests |
+| Authoritative commands | Shared checked command contract, payload/type validation, request IDs, duplicate receipts, stale versions, server-owned outcomes and durable acknowledgements | Protocol/contracts/typecheck and real-service regressions; typecheck covers the shared contract, not every source file |
+| Persistence and recovery | SQLite WAL/FULL transactions cover accounts, active campaigns/rooms, characters, RNG and receipts; consistent online backups and validated stopped-server restore | Kill/restart, failure injection and backup tests; deployment recovery drill remains pending |
+| Authentication and security | Asynchronous scrypt with bounded authentication work, current-token identity, origin checks, restricted static paths and private snapshots | Authentication/security journeys and ownership regressions |
+| Optional AI | Public-facts narration outside database transactions; deterministic bilingual fallback; durable per-campaign reservation/settlement/reconciliation, stale/invalid/refunded output rejection and restart recovery | Mocked provider, cancellation, quota and transport tests; no live provider quality/cost evidence |
+| Checkout and entitlements | Configured host-only Stripe Checkout, fixed merchant return origin/price, raw signed webhook verification, canonical line-item checks, idempotent fulfillment and one-run claiming | Concurrent retry/expiration/repricing/rollback tests; real merchant setup and transactions remain pending |
+| Refunds and disputes | Full-refund and dispute suspension, canonical dispute restoration, no free-mode bypass, immediate access notifications and AI cancellation; financial loss not double counted | Pilot and campaign-service regressions; merchant-dashboard refund initiation remains external |
+| Consent and pilot evidence | Visible default-off opt-in, all-party consent, actual online-session return hooks, operator assistance/offer/invoice/time evidence and admin-only reporting | Consent/session/operations tests; no fabricated playtests or revenue |
+| Privacy and capacity | Ninety-day optional analytics pruning and deidentification; withdrawal removes cohort-linked milestones; separate required finance ledger; analytics saturation cannot prevent play or paid fulfillment | Retention/migration/saturation regressions; merchant-specific legal accounting retention and full account-erasure policy remain operator work |
+| Art and interface | Licensed atlas, original environments/creatures/icons, source-matched portraits and labeled generated illustration; bilingual campaign views and responsive play controls | Reference scenes and browser/asset tests. **Competitor-informed UI redesign is in progress; final visual acceptance is pending.** |
+| CI and operations | Locked dependency installation, Node 22 browser-server target, real service/browser checks, event-scoped compliance and operator CLI | Existing CI workflow; local runtime Node 24. Native packaging remains unverified |
 
-## Remaining roadmap work
+## Current verification evidence
 
-| Milestone | Still required |
+The final core run on Node **24.22.3** passed **419 tests, zero failures, skips or cancellations** in approximately 84 seconds. It includes the retained two-to-five-player tactical compositions and fixed seeds 421, 730, 842, 901, 1224 and 422, durable restarts, milestone deduplication and aggregate class-feature evidence. The final shared-contract typecheck passed after the pickup/action contract changes.
+
+Other completed checks:
+
+- Shared-contract TypeScript check passed.
+- Eleven real authentication checks and nineteen security checks passed.
+- Six retained legacy maps passed strict validation; original campaign content checks ran in the full suite.
+- Eight compliance self-tests, current branch naming, no-persisted-exemptions and the existing merge-audit ledger passed.
+- The default two-player tactical simulator completed the prologue and all three episodes, including persistent restarts, seven rests and two legal waits; final characters reached level 3. This is automated evidence, not a human playtest.
+- The focused pilot/LLM run passed **47 tests**: 33 payment/privacy/usage/narration/operator-HTTP tests plus 14 bounded-provider tests. Providers were mocked; no live purchase or model request was made.
+
+The separate browser work is verifying the changing v2 UI, including explicit consent and a checkout journey through a test-only Stripe transport fixture and signed webhook. Current UI changes must be rerun before a final browser claim. Browser artifacts live under `test-results/`; the local broad-check manifest is `/tmp/lantern-v2-verification.json`. These results describe a mutable development tree, not a released immutable build. CI/final verification must run after the last source edits.
+
+## External acceptance work remains pending
+
+| Gate | Required real evidence |
 | --- | --- |
-| M0 | Guided tabletop sessions, experienced reviewers, reviewed SRD examples and original episode/content inventory |
-| M1 | Three coherent art reference scenes, licensed asset integration, two-day production benchmark, measured asset ratio, consistent icon family and full contrast audit |
-| M2 | Replacement of legacy mechanics with the supported SRD subset; checked shared types; stronger room isolation for scaling; durable per-campaign AI accounting and quota policy; broader crash-position coverage |
-| M3 | Original 45–60-minute episode, English/Simplified Chinese UI and content, production art, persistent cross-device chronicle library, observed playtests |
-| M4 | Three original episodes, reviewed level 1–3 class/subclass advancement, camp choices and explicit campaign milestone progression |
-| M5 | Payment integration and actual purchases, measured service costs, return-party observations, recovery exercises in deployment, expand/repair/stop decision |
+| Rules learning and review | Two guided revised-rules sessions; two experienced reviewers; resolve findings against the supported subset |
+| Art direction and production | User acceptance of reference scenes and the redesigned UI; a measured two-day asset-production benchmark and sustainable asset ratio |
+| Player experience | Newcomer recognition/usability, bilingual comprehension, observed 2–5-player encounter balance and measured 15–20-minute prologue / 45–60-minute episode pacing |
+| Pilot cohorts | At least 8/10 parties unassisted to the first encounter, 7/10 completing the first paid episode and 4/10 returning as the same party within 14 days |
+| Commercial demand | Finished offer presented to 20 qualified organizers and at least five retained real purchases |
+| Economics | Actual AI/hosting/fees/support invoices, production hours, AI plus hosting below 20% of revenue and contribution margin above 70% |
+| Deployment readiness | Merchant/tax/refund/privacy/support/account-recovery setup, HTTPS/secrets/backups, restore drill and merchant test-mode webhook validation |
+| Product decision | Documented expand/repair/stop decision tied to evidence, failures and costs |
 
-The existing adventure, mixed XP/chapter advancement, legacy spell/initiative/rest rules and much of the visual presentation remain. The existing commercial-content issue is unresolved. Native packaging is deferred; its embedded Node runtime has not been upgraded or verified for `node:sqlite`.
-
-## Verification scope
-
-Local verification on Node 24.22.3: **279 tests passed**, 11 authentication checks, 19 security checks, six-map content validation, eight compliance gate self-tests, and all three Chromium viewport journeys passed. The five-player simulation completed all six chapters with reconnect, kicking, public victory and room cleanup; a final repeat also checks the stricter protocol boundaries. CI targets Node 22. Live-provider and native-build verification was not performed.
-
-Use `npm test`, `npm run auth`, `node tools/security-test.mjs`, `npm run validate:content`, `npm run sim`, and `npm run test:browser`. Run server journeys with an isolated `DND_DATA_DIR`. Browser smoke retains screenshots and failure traces in `test-results/ui-smoke/`.
-
-Automated victory verifies the supported prototype journey; it does not establish tabletop conformance, playtest enjoyment, bilingual coverage, live-provider quality, or paid-pilot readiness. The historical all-history compliance audit still reports pre-existing main-branch violations; the CI change evaluates the current event without adding an exemption file.
+The [pilot runbook](pilot-runbook.md) provides actual operator commands for evidence and billing reconciliation. Unknown assistance, incomplete costs, insufficient samples, unresolved disputes and analytics saturation remain explicit blockers to favorable gate claims. Software coverage, screenshots and simulated victories do not substitute for these external gates.

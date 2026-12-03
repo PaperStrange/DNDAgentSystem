@@ -184,6 +184,26 @@ test('delayed roster acknowledgements from a former account cannot reach the act
   assert.equal(imports.length, 1); assert.equal(imports[0].account, 'Bob');
 });
 
+test('campaign and library callbacks reject former accounts, missing ownership and stale snapshots', () => {
+  const net = new Net('https://alpha.test'), campaigns = [], libraries = [];
+  net.onCampaign = view => campaigns.push(view); net.onCampaignLibrary = view => libraries.push(view);
+  net.connect(); sockets[0].open();
+  sockets[0].receive({ t: 's:hello', pid: 'bob', token: 'bob-token', account: 'Bob' });
+  sockets[0].receive({ t: 's:campaign', account: 'Bob', stateVersion: 10, view: { id: 'current' } });
+  sockets[0].receive({ t: 's:campaign', account: 'Alice', stateVersion: 100, view: { id: 'other' } });
+  sockets[0].receive({ t: 's:campaign-library', stateVersion: 100, view: { id: 'unowned' } });
+  sockets[0].receive({ t: 's:campaign-library', account: 'Bob', stateVersion: 9, view: { id: 'stale' } });
+  sockets[0].receive({ t: 's:campaign-library', account: 'Bob', stateVersion: 11, view: { id: 'mine' } });
+  sockets[0].receive({ t: 's:campaign', account: 'Bob', stateVersion: 10, view: { id: 'old-detail' } });
+  assert.deepEqual(campaigns, [{ id: 'current' }]); assert.deepEqual(libraries, [{ id: 'mine' }]);
+  assert.equal(net.stateVersion, 11);
+  net.send('campaign:open', { campaignId: 'old-campaign' });
+  sockets[0].receive({ t: 's:error', auth: true, msg: 'expired' });
+  assert.equal(net.pending.size, 0); assert.equal(net.stateVersion, 0);
+  sockets[0].receive({ t: 's:campaign', account: 'Bob', stateVersion: 12, view: { id: 'after-expiry' } });
+  assert.equal(campaigns.length, 1);
+});
+
 test('rosters are isolated across accounts and servers, including identical character identifiers', () => {
   setStorageIdentity('https://alpha.test', 'Alice');
   const aliceId = upsertEntry({ name: 'Alice hero' }); bindServerId(aliceId, 'ch-same');

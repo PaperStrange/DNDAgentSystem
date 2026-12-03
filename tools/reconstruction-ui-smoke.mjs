@@ -20,6 +20,20 @@ const server = spawn(process.execPath, ['server/index.mjs'], {
 server.stdout.on('data', chunk => { serverLog = (serverLog + chunk).slice(-16000); });
 server.stderr.on('data', chunk => { serverLog = (serverLog + chunk).slice(-16000); });
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function assertReachable(locator, label) {
+  // Center the whole control, then wait for fonts/layout and browser scroll
+  // rounding to settle. Merely being partly intersecting is not reachability.
+  await locator.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await locator.page().waitForFunction(node => {
+    if (!node?.isConnected) return false;
+    const rect = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return rect.top >= -1 && rect.bottom <= innerHeight + 1 && rect.left >= -1 && rect.right <= innerWidth + 1 && node.contains(hit);
+  }, await locator.elementHandle(), { timeout: 5000 }).catch(async error => {
+    const bounds = await locator.evaluate(node => ({ rect: node.getBoundingClientRect().toJSON(), height: innerHeight, width: innerWidth, scrollY }));
+    throw new Error(label + ' must be fully visible and unobscured: ' + JSON.stringify(bounds), { cause: error });
+  });
+}
 async function signIn(page, account, register = true) {
   await page.locator('.dialog-overlay .auth-input').first().waitFor();
   await page.locator('.dialog-overlay .seg-btn').filter({ hasText: register ? '注册' : '登录' }).click();
@@ -56,6 +70,7 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${port}/legacy.html`);
+    await page.evaluate(() => document.fonts.ready);
     const account = 'ui_' + viewport.width + '_' + Date.now().toString(36);
     await signIn(page, account);
     const downloadPromise = page.waitForEvent('download');
@@ -82,7 +97,7 @@ try {
     await page.locator('.create-box .btn.gold').scrollIntoViewIfNeeded();
     if (mobile) {
       assert(await page.evaluate(() => window.scrollY > 0), 'Mobile onboarding must scroll to the create button');
-      assert(await page.locator('.create-box .btn.gold').evaluate(node => node.getBoundingClientRect().bottom <= innerHeight), 'Create button must be reachable');
+      await assertReachable(page.locator('.create-box .btn.gold'), 'Create button');
     }
     await page.locator('.create-box .btn.gold').click();
     await page.locator('.room-code').waitFor();
@@ -94,7 +109,7 @@ try {
     await save.scrollIntoViewIfNeeded();
     if (mobile) {
       assert(await page.evaluate(() => window.scrollY > 0), 'Character creation must scroll');
-      assert(await save.evaluate(node => node.getBoundingClientRect().bottom <= innerHeight), 'Save button must be reachable');
+      await assertReachable(save, 'Save button');
       assert(await page.locator('.stat-row button').first().evaluate(node => node.getBoundingClientRect().height >= 44), 'Frequent touch controls need 44px targets');
     }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Onboarding must not overflow horizontally');

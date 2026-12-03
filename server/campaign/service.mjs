@@ -35,14 +35,17 @@ const MESSAGES = {
   CANNOT_KICK_HOST: ['Use Leave party to transfer hosting to another player.', '请使用“离开队伍”，将房主身份转交给另一位玩家。'],
   PURCHASE_UNAVAILABLE: ['The free prologue is complete. Campaign purchases are not available yet.', '免费序章已完成，目前尚未开放战役购买。'],
   PAYMENT_REQUIRED: ['The host needs a campaign entitlement to continue beyond the prologue.', '房主需要获得战役授权，才能继续序章之后的冒险。'],
+  CAMPAIGN_REFUNDED: ['This campaign purchase was refunded. Saved records remain available.', '这场战役的购买已退款，已保存的记录仍然可以查看。'],
+  ENTITLEMENT_REVOKED: ['This campaign purchase is no longer active. Saved records remain available.', '这场战役的购买授权已失效，已保存的记录仍然可以查看。'],
 };
 
 export class CampaignService {
-  constructor({ store = storage, engine, pilot = null, isOnline = () => false, now = Date.now } = {}) {
+  constructor({ store = storage, engine, pilot = null, isOnline = () => false, now = Date.now, seed } = {}) {
     for (const method of ['createCampaignGame', 'applyAction', 'snapshotGame', 'advanceCampaign', 'removeMember']) {
       if (typeof engine?.[method] !== 'function') throw new TypeError('Campaign engine must provide ' + method);
     }
     this.store = store; this.engine = engine; this.pilot = pilot; this.isOnline = isOnline; this.now = now;
+    this.seed = Number.isSafeInteger(seed) ? seed : undefined;
   }
 
   _error(code, language = 'en', extra = {}) {
@@ -70,6 +73,7 @@ export class CampaignService {
     const access = this.pilot?.getCampaignAccess(host?.account || record.ownerAccount, record.id) ||
       { allowed: false, purchaseAvailable: false, reason: 'PURCHASE_UNAVAILABLE', offer: { episodes: 3, maxPlayers: 5 } };
     return { allowed: !!access.allowed, purchaseAvailable: !!access.purchaseAvailable, reason: access.reason || null,
+      availableRuns: Number.isSafeInteger(access.availableRuns) && access.availableRuns > 0 ? access.availableRuns : 0,
       offer: { episodes: access.offer?.episodes || 3, maxPlayers: access.offer?.maxPlayers || MAX_PLAYERS,
         ...(Number.isSafeInteger(access.offer?.amountCents) ? { amountCents: access.offer.amountCents } : {}),
         ...(typeof access.offer?.currency === 'string' ? { currency: access.offer.currency } : {}) } };
@@ -100,7 +104,7 @@ export class CampaignService {
         members: this._active(record).map(m => ({ id: m.id, name: m.name, presetId: m.presetId,
           ready: m.ready, uiLocale: m.uiLocale, online: !!this.isOnline(m.account),
           confirmed: record.confirmations[m.id] === episode })),
-        access: { ...access, purchaseAvailable: isHost && access.purchaseAvailable },
+        access: { ...access, purchaseAvailable: isHost && access.purchaseAvailable, availableRuns: isHost ? access.availableRuns : 0 },
       },
       me: { id: member.id, name: member.name, uiLocale: member.uiLocale, isHost, active: member.active,
         presetId: member.presetId, confirmed: record.confirmations[member.id] === episode,
@@ -191,6 +195,14 @@ export class CampaignService {
     const language = member.uiLocale;
     if (msg.t === 'campaign:open' || msg.t === 'campaign:chronicle') return this._result(record, account);
     if (!member.active) return this._error('MEMBER_INACTIVE', language);
+    // Access can be revoked after a purchase is refunded. Every subsequent
+    // rules/progression command checks the current entitlement; reading saved
+    // records, changing language and managing membership remain available.
+    if (record.game?.episodeIndex > 0 && ['campaign:act', 'campaign:level-confirm', 'campaign:advance'].includes(msg.t)) {
+      const access = this._access(record);
+      if (!access.allowed) return this._error(access.reason === 'refunded' ? 'CAMPAIGN_REFUNDED' : access.reason === 'disputed' ? 'ENTITLEMENT_REVOKED' :
+        access.purchaseAvailable ? 'PAYMENT_REQUIRED' : 'PURCHASE_UNAVAILABLE', language);
+    }
     const host = record.hostId === member.id;
     if (msg.t === 'campaign:preset') {
       if (record.game) return this._error('ALREADY_STARTED', language);
@@ -215,7 +227,8 @@ export class CampaignService {
       if (active.length < MIN_PLAYERS || active.length > MAX_PLAYERS) return this._error('PARTY_SIZE', language);
       if (!active.every(m => m.ready && PRESETS.has(m.presetId))) return this._error('NOT_READY', language);
       record.game = this.engine.createCampaignGame({ campaignId: record.id,
-        members: active.map(m => ({ id: m.id, name: m.name, presetId: m.presetId })), narrationLocale: record.narrationLocale });
+        members: active.map(m => ({ id: m.id, name: m.name, presetId: m.presetId })), narrationLocale: record.narrationLocale,
+        ...(this.seed === undefined ? {} : { seed: this.seed }) });
     } else if (msg.t === 'campaign:act') {
       if (!record.game) return this._error('NOT_STARTED', language);
       if (!msg.action || typeof msg.action !== 'object' || Array.isArray(msg.action)) return this._error('INVALID_ACTION', language);

@@ -95,3 +95,5 @@ data/config.json
 !docs/reconstruction/**
 !docs/checkpoints/
 !docs/checkpoints/**
+!docs/design/
+!docs/design/**

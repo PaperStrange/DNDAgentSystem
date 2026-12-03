@@ -7,12 +7,22 @@
   <meta name="description" content="The Lantern Road: an original cooperative fantasy adventure for two to five friends.">
   <title>The Lantern Road · 灯火之路</title>
   <link rel="stylesheet" href="/css/campaign.css">
-  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="icon" href="/assets/campaign/icons/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/campaign/icons/icon-192.png">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to adventure / 跳至冒险</a>
   <div id="campaign-app"></div>
   <div id="campaign-notices" class="notice-stack" aria-live="polite" aria-atomic="true"></div>
   <script type="module" src="/js/campaign/app.mjs"></script>
+  <script>
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+          .then(registration => registration.update()).catch(() => {});
+      }, { once: true });
+    }
+  </script>
 </body>
 </html>

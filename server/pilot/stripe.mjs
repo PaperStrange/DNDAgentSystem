@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { assert, fail, validId } from './common.mjs';
+import { assert, fail } from './common.mjs';
 
 export function verifyStripeSignature(raw, header, secret, { now = Date.now(), toleranceSeconds = 300 } = {}) {
   assert(Buffer.isBuffer(raw), 'INVALID_SIGNATURE', 'Webhook verification requires raw bytes.', 400);
@@ -47,25 +47,45 @@ export function createStripeClient(config, { fetchImpl = globalThis.fetch } = {}
       });
     } catch { fail('PAYMENT_PROVIDER_UNAVAILABLE', 'The payment provider is unavailable. Please retry.', 502); }
     assert(response.ok, 'PAYMENT_PROVIDER_ERROR', 'The payment provider could not complete this request.', 502);
-    const raw = await response.text();
-    assert(raw.length <= 512 * 1024, 'PAYMENT_PROVIDER_ERROR', 'Unexpected payment response.', 502);
+    let raw = '';
+    if (response.body?.getReader) {
+      const reader = response.body.getReader(); let bytes = 0; const chunks = [];
+      try {
+        while (true) {
+          const { done, value } = await reader.read(); if (done) break;
+          bytes += value.byteLength;
+          if (bytes > 512 * 1024) { await reader.cancel(); fail('PAYMENT_PROVIDER_ERROR', 'Unexpected payment response.', 502); }
+          chunks.push(Buffer.from(value));
+        }
+        raw = Buffer.concat(chunks).toString('utf8');
+      } finally { reader.releaseLock(); }
+    } else {
+      raw = await response.text();
+      assert(Buffer.byteLength(raw) <= 512 * 1024, 'PAYMENT_PROVIDER_ERROR', 'Unexpected payment response.', 502);
+    }
     let data;
     try { data = JSON.parse(raw); } catch { fail('PAYMENT_PROVIDER_ERROR', 'Unexpected payment response.', 502); }
     return data;
   }
   return {
-    async createCheckout(orderId, { campaignId = null } = {}) {
+    async createCheckout(orderId, { campaignId = null, priceId = config.priceId } = {}) {
+      assert(/^price_[\w]+$/.test(priceId), 'INVALID_PRICE', 'The stored order price is invalid.');
       const context = campaignId ? '&campaign=' + encodeURIComponent(campaignId) : '';
-      const form = new URLSearchParams({ mode: 'payment', 'line_items[0][price]': config.priceId, 'line_items[0][quantity]': '1',
+      const form = new URLSearchParams({ mode: 'payment', 'line_items[0][price]': priceId, 'line_items[0][quantity]': '1',
         client_reference_id: orderId, 'metadata[order_id]': orderId, 'metadata[product]': 'three-episode-campaign',
         success_url: config.returnOrigin + '/?purchase=success' + context + '&session_id={CHECKOUT_SESSION_ID}',
         cancel_url: config.returnOrigin + '/?purchase=cancelled' + context });
       const session = await request('checkout/sessions', { method: 'POST', body: form, idempotencyKey: 'dnd-checkout-' + orderId });
       let url;
       try { url = new URL(session.url); } catch { fail('PAYMENT_PROVIDER_ERROR', 'Checkout link is unavailable.', 502); }
-      assert(validId(session.id) && url.protocol === 'https:' && url.hostname === 'checkout.stripe.com' && !url.username && !url.password,
+      assert(typeof session.id === 'string' && /^cs_[\w]+$/.test(session.id) && url.protocol === 'https:' && url.hostname === 'checkout.stripe.com' && !url.username && !url.password,
         'PAYMENT_PROVIDER_ERROR', 'Unexpected checkout destination.', 502);
-      return { id: session.id, url: url.href, expiresAt: session.expires_at || null };
+      assert(Number.isSafeInteger(session.expires_at) && session.expires_at > 0, 'PAYMENT_PROVIDER_ERROR', 'Checkout expiry is unavailable.', 502);
+      return { id: session.id, url: url.href, expiresAt: session.expires_at };
+    },
+    async retrieveDispute(disputeId) {
+      assert(typeof disputeId === 'string' && /^dp_[\w]+$/.test(disputeId), 'INVALID_DISPUTE', 'Invalid dispute identifier.');
+      return request('disputes/' + encodeURIComponent(disputeId));
     },
     async retrieveCheckout(sessionId) {
       assert(typeof sessionId === 'string' && /^cs_[\w]+$/.test(sessionId), 'INVALID_SESSION', 'Invalid checkout session.');

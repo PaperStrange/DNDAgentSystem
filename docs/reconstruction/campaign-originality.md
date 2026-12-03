@@ -22,6 +22,7 @@ The story does not use the former adventure's named locations, cast, map layouts
 | Four ASCII map layouts and placements | Project-authored | Repository `LICENSE` (MIT) | Coordinates and reachability checked automatically. |
 | Seven creatures: Wickling, Bramble Knot, Amber Beetle, Brass Measure, Rain Mote, Gale Ribbon, Spindle Sentinel | Original adventure creatures with bounded stat blocks | `source` records in `server/campaign/content.mjs`; repository `LICENSE` | No CR certification or playtest balance claim. They are not renamed SRD monster entries. |
 | Quest items, cooperative private objectives, completion predicates | Project-authored | Repository `LICENSE` (MIT) | Declarative server data; engine controls outcomes. |
+| Ferry watermarks, clockhouse rhythm check, rescue-cradle latch, gallery ladder, and terrace handholds | Original optional adventure opportunities; checks and movement use supported SRD mechanics | Authored text and placement: MIT; rules and Potion of Healing: [SRD attribution](srd-attribution.md) | Checks can fail without blocking completion. Latch reward, tools, action cost, and traversal distance are server-owned. |
 | Episode illustration briefs and panoramic chapter art | Project-authored briefs; OpenAI image generation | `public/assets/campaign/sources.json` records prompt, generation time, dimensions, hash, and provenance | One panorama with four chapter focal regions is integrated. Assistant visual inspection is complete; human art-direction approval and preference testing remain open. |
 | Rules material used by the revised engine | SRD 5.2.1 | [SRD attribution](srd-attribution.md) | Rules conformance must be evaluated separately from content validity. |
 
@@ -34,6 +35,7 @@ The gameplay art integration records 0x72 DungeonTileset II v1.7 as CC0 in `publ
 - Monsters have original, fixed stat blocks. Larger parties add explicitly listed creatures, rather than changing a creature's statistics after combat begins.
 - Dialogue choices have stable IDs and one-per-party rewards. The server must enforce this policy transactionally; content flags alone are not replay protection.
 - Every noncombat objective can be resolved by an explicit reachable interaction. There are no hidden timer races, language-dependent text matching, arbitrary AI rulings, or unimplemented tile puzzles in the completion graph.
+- Three optional challenges use Perception, Investigation, and a thieves' tools latch. The level-three latch can be operated with Fast Hands; two optional climbing routes expose movement costs and Second-Story Work. Normal routes and all required story outcomes remain available after a failed check.
 - Prior decisions remain in the chronicle. The finale acknowledges shared stewardship without claiming that earlier choices secretly changed unsupported mechanics.
 
 ## Unfinished acceptance work

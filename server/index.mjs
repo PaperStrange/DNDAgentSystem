@@ -48,6 +48,7 @@ const pilot = createPilotService({ storage, ...pilotConfigFromEnv(),
   },
   authorizeCampaign: (account, id) => campaigns?.canAccessCampaign(account, id) || false,
   authorizeCheckout: (account, id) => campaigns?.canAccessCampaign(account, id, { hostOnly: true }) || false,
+  onCampaignAccessChange(id) { narrator.invalidate(id); broadcastCampaign(id); },
   isAdmin(req) {
     const expected = process.env.DND_PILOT_ADMIN_TOKEN, provided = bearer(req);
     if (!expected || !provided) return false;
@@ -55,7 +56,7 @@ const pilot = createPilotService({ storage, ...pilotConfigFromEnv(),
     return a.length === b.length && timingSafeEqual(a, b);
   },
 });
-campaigns = new CampaignService({ store: storage, engine: campaignEngine, pilot,
+campaigns = new CampaignService({ store: storage, engine: campaignEngine, pilot, seed: config.seed,
   isOnline: account => [...players.values()].some(p => p.account === account && p.online) });
 const runtime = new DurableRuntime(rooms, players, accountSessions, { onFailure(error) {
   console.error('[storage] Durable commit failed; stopping to preserve the last committed save:', error.message);
@@ -69,6 +70,7 @@ const narrator = createCampaignNarrator({ storage, pilot, runMutation: fn => run
 rooms.bindRegistry(pid => players.get(pid)?.name || pid, pid => !!players.get(pid)?.online,
   broadcastRoom, uniqueIpCount, pid => players.get(pid) || null, pid => players.get(pid)?.account || null);
 runtime.restore();
+await runtime.run(() => pilot.metrics.retain());
 await narrator.recoverPending();
 
 function uniqueIpCount() { return new Set([...players.values()].filter(p => p.online).map(p => p.ip).filter(Boolean)).size; }
@@ -188,6 +190,7 @@ async function handleCommand(player, msg, ws) {
       const before = msg.campaignId ? campaigns._read(msg.campaignId) : null;
       result = campaigns.dispatch(player, msg);
       if (result.ok && result.changed && result.campaignId) recordCampaignMilestones(player, msg, result, before);
+      if (result.ok && ['campaign:open', 'campaign:chronicle'].includes(msg.t)) recordOnlineCampaignSession(player.account, result.campaignId);
     } else if (msg.t === 'roster:import') {
       if (!player.account) result = { err: '请先登录账号' };
       else {
@@ -227,8 +230,8 @@ function recordCampaignMilestones(player, msg, result, before) {
   let narrationKind = ['campaign:start', 'campaign:advance'].includes(msg.t) ? 'episode-start' : null;
   if (msg.t === 'campaign:start') {
     const memberAccounts = campaigns.activeAccounts(after.id);
-    events.push({ id: after.id + ':enrolled', type: 'party_enrolled', memberAccounts },
-      { id: after.id + ':session:' + new Date().toISOString().slice(0, 10), type: 'session_started', memberAccounts });
+    events.push({ id: after.id + ':enrolled', type: 'party_enrolled', memberAccounts });
+    recordOnlineCampaignSession(player.account, after.id);
   }
   if (before?.game?.phase !== 'combat' && after.game?.phase === 'combat') {
     events.push({ id: after.id + ':first-encounter', type: 'first_encounter', assisted: null });
@@ -256,7 +259,23 @@ function recordCampaignMilestones(player, msg, result, before) {
   });
 }
 
+function recordOnlineCampaignSession(account, campaignId) {
+  const record = campaigns._read(campaignId);
+  if (!record?.game || ['ended', 'defeat'].includes(record.game.phase) || !campaigns.canAccessCampaign(account, campaignId)) return;
+  const memberAccounts = campaigns.activeAccounts(campaignId).filter(member => [...players.values()].some(p => p.account === member && p.online));
+  if (memberAccounts.length < 2) return;
+  try { pilot.metrics.recordSession(account, campaignId, memberAccounts); }
+  catch (error) {
+    if (!(error instanceof PilotError)) throw error;
+    console.error('[pilot] Optional session metric not recorded:', error.code);
+  }
+}
+
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
+const campaignStaticFiles = new Set(['/campaign.html', '/rules.html', '/offline.html', '/manifest.webmanifest', '/sw.js',
+  '/css/campaign.css', '/js/net.mjs', '/js/identity-storage.mjs', '/js/campaign-art.mjs',
+  '/shared/campaign-contract.mjs', '/shared/campaign-messages.mjs', '/shared/campaign-content.mjs']);
+const campaignStaticPath = path => campaignStaticFiles.has(path) || path.startsWith('/js/campaign/') || path.startsWith('/assets/campaign/');
 const server = createServer(async (req, res) => {
   try {
     if (req.url.startsWith('/api/pilot/')) {
@@ -272,6 +291,7 @@ const server = createServer(async (req, res) => {
       if (!legacyEnabled) { res.writeHead(404); res.end('Not Found'); return; }
       path = '/index.html';
     }
+    if (!legacyEnabled && !campaignStaticPath(path)) { res.writeHead(404); res.end('Not Found'); return; }
     const file = resolve(pub, '.' + path);
     if (!file.startsWith(pub + sep) || !(await stat(file)).isFile()) { res.writeHead(404); res.end('Not Found'); return; }
     const contents = await readFile(file);
@@ -354,7 +374,9 @@ wss.on('connection', (ws, req) => {
         room?.game?.notifyPresence?.(pid);
         hello(player);
         if (room) broadcastRoom(room);
-        for (const saved of campaigns.listAccount(player.account).campaigns) if (saved.active) broadcastCampaign(saved.id);
+        for (const saved of campaigns.listAccount(player.account).campaigns) if (saved.active) {
+          broadcastCampaign(saved.id); recordOnlineCampaignSession(player.account, saved.id);
+        }
       });
     }).catch(error => {
       if (!runtime.failed) {
@@ -386,7 +408,10 @@ wss.on('connection', (ws, req) => {
       setTimeout(() => {
         runtime.run(() => {
           const current = players.get(pid);
-          if (current && !current.online && !current.roomCode) players.delete(pid);
+          // Authenticated campaign identities outlive a socket. Pruning them
+          // would expire resumable tokens and change the actor key used by
+          // durable request receipts after an ordinary offline break.
+          if (current && !current.account && !current.online && !current.roomCode) players.delete(pid);
         }).catch(() => {});
       }, 600e3).unref();
     }).then(broadcastLobby).catch(() => {});
@@ -394,6 +419,7 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => {});
 });
 setInterval(broadcastLobby, 5000).unref();
+setInterval(() => runtime.run(() => pilot.metrics.retain()).catch(() => {}), 3600e3).unref();
 if (legacyEnabled) setInterval(() => runtime.run(() => rooms.sweep()).catch(() => {}), 300e3).unref();
 process.on('SIGTERM', () => process.exit(0));
 process.on('SIGINT', () => process.exit(0));

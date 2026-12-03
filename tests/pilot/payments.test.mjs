@@ -109,3 +109,95 @@ test('HTTP routes use authenticated identity and protect aggregate metrics and r
   assert.equal(report.result.gates.onboarding.status, 'insufficient-data');
   assert.equal((await request('/api/pilot/checkout', 'POST', { requestId: 'r1', campaignId: 'cmp_1' }, 'Bearer valid')).status, 200);
 });
+
+test('expired checkout retries atomically replace sessions, while paid sessions await fulfillment', async t => {
+  const f = fixture(t);
+  const old = await f.service.checkout('host', 'expiry', { campaignId: 'cmp_1' });
+  f.advance(3600001); f.sessions.get(old.sessionId).status = 'expired';
+  const [fresh, concurrent] = await Promise.all([
+    f.service.checkout('host', 'expiry', { campaignId: 'cmp_1' }), f.service.checkout('host', 'expiry', { campaignId: 'cmp_1' }),
+  ]);
+  assert.notEqual(fresh.sessionId, old.sessionId);
+  assert.equal(concurrent.sessionId, fresh.sessionId);
+  assert.equal(Object.keys(f.storage.readJson('pilot:commerce').orders).length, 2);
+  f.advance(3600001); f.sessions.get(fresh.sessionId).payment_status = 'paid';
+  await assert.rejects(f.service.checkout('host', 'expiry', { campaignId: 'cmp_1' }), { code: 'PAYMENT_PROCESSING' });
+  assert.equal(f.sessions.size, 2, 'Do not prompt a duplicate charge while its webhook is delayed');
+});
+
+test('a lost checkout response retries the stored price even after merchant configuration changes', async t => {
+  const f = fixture(t);
+  let lost = true;
+  const original = createPilotService({ storage: f.storage, stripe: stripeConfig, now: f.now, fetchImpl: async (...args) => {
+    const response = await f.fetchImpl(...args);
+    if (lost) { lost = false; throw new Error('Response lost after Stripe created the session'); }
+    return response;
+  } });
+  await assert.rejects(original.checkout('host', 'lost'), { code: 'PAYMENT_PROVIDER_UNAVAILABLE' });
+  const repriced = createPilotService({ storage: f.storage, stripe: { ...stripeConfig, priceId: 'price_changed', amountCents: 2499 }, now: f.now, fetchImpl: f.fetchImpl });
+  const retry = await repriced.checkout('host', 'lost');
+  assert.equal(f.sessions.size, 1);
+  assert.equal(new URLSearchParams(f.requests.at(-1).options.body).get('line_items[0][price]'), 'price_campaign');
+  await f.pay(retry.sessionId);
+  assert.equal(f.service.getStatus('host').purchases[0].amountCents, 1499);
+});
+
+test('concurrent fulfillment and a failed durable commit never double-grant or retain partial accounting', async t => {
+  const f = fixture(t);
+  const order = await f.service.checkout('host', 'concurrent');
+  const originalWrite = f.storage.writeJson.bind(f.storage);
+  let fail = true;
+  f.storage.writeJson = (key, value) => {
+    if (fail && key === 'pilot:commerce' && Object.keys(value.entitlements).length) { fail = false; throw new Error('disk full'); }
+    return originalWrite(key, value);
+  };
+  await assert.rejects(f.pay(order.sessionId), /disk full/);
+  assert.equal(f.service.getStatus('host').purchases.length, 0);
+  assert.equal(f.service.metrics.aggregate().revenueCents, 0);
+  const delivered = await Promise.all([f.pay(order.sessionId), f.pay(order.sessionId), f.pay(order.sessionId, 'evt_other')]);
+  assert.ok(delivered.some(result => result.duplicate));
+  assert.equal(f.service.getStatus('host').purchases.length, 1);
+  assert.equal(f.service.metrics.aggregate().revenueCents, 1499);
+});
+
+test('disputes suspend access, canonical won results restore it, and lost/refunded charges are not counted twice', async t => {
+  const f = fixture(t);
+  const order = await f.service.checkout('host', 'dispute'); await f.pay(order.sessionId);
+  f.service.claimCampaignEntitlement('host', 'cmp_1');
+  const dispute = { id: 'dp_test', payment_intent: f.sessions.get(order.sessionId).payment_intent, amount: 1499, currency: 'usd', status: 'needs_response' };
+  f.disputes.set(dispute.id, dispute);
+  await f.webhook('charge.dispute.created', 'evt_dispute', { id: dispute.id });
+  assert.equal(f.service.getCampaignAccess('host', 'cmp_1').reason, 'disputed');
+  assert.equal(f.service.metrics.aggregate().unresolvedDisputes, 1);
+  const free = createPilotService({ storage: f.storage, allowFree: true });
+  assert.equal(free.getCampaignAccess('host', 'cmp_1').allowed, false, 'Free mode cannot bypass revocation');
+  assert.equal(free.claimCampaignEntitlement('host', 'cmp_1').code, 'ENTITLEMENT_REVOKED');
+  dispute.status = 'won';
+  await f.webhook('charge.dispute.closed', 'evt_won', { id: dispute.id });
+  await f.webhook('charge.dispute.created', 'evt_delayed', { id: dispute.id });
+  assert.equal(f.service.getCampaignAccess('host', 'cmp_1').allowed, true);
+  assert.equal(f.service.metrics.aggregate().unresolvedDisputes, 0);
+  const lost = { ...dispute, id: 'dp_lost', status: 'lost' }; f.disputes.set(lost.id, lost);
+  await f.webhook('charge.dispute.closed', 'evt_lost', { id: lost.id });
+  assert.equal(f.service.getCampaignAccess('host', 'cmp_1').allowed, false);
+  assert.equal(f.service.metrics.aggregate().revenueCents, 0);
+  await f.webhook('charge.refunded', 'evt_refunded', { payment_intent: dispute.payment_intent, amount_refunded: 1499 });
+  assert.equal(f.service.metrics.aggregate().revenueCents, 0);
+});
+
+test('a dispute delivered before fulfillment creates a blocked purchase rather than a usable run', async t => {
+  const f = fixture(t);
+  const order = await f.service.checkout('host', 'prior-dispute');
+  const dispute = { id: 'dp_before', payment_intent: f.sessions.get(order.sessionId).payment_intent, amount: 1499, currency: 'usd', status: 'under_review' };
+  f.disputes.set(dispute.id, dispute);
+  await f.webhook('charge.dispute.created', 'evt_before', { id: dispute.id });
+  await f.pay(order.sessionId);
+  assert.equal(f.service.getStatus('host').purchases[0].status, 'revoked');
+  assert.equal(f.service.getCampaignAccess('host', 'cmp_1').availableRuns, 0);
+});
+
+test('invalid merchant currency disables checkout without preventing the free prologue service from starting', t => {
+  const service = createPilotService({ storage: database(t), stripe: { ...stripeConfig, currency: 'INVALID' } });
+  assert.equal(service.configured, false);
+  assert.equal(service.getCampaignAccess('host', 'cmp_1').reason, 'purchase-unavailable');
+});

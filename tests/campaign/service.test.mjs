@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Storage } from '../../server/storage.mjs';
 import { CampaignService } from '../../server/campaign/service.mjs';
+import { createPilotService } from '../../server/pilot/service.mjs';
 
 // Focused orchestration fixture: rules/encounter correctness is tested in the
 // engine suite. These tests exercise the actual SQLite lifecycle and access rules.
@@ -213,4 +214,30 @@ test('service participates in the outer runtime transaction and preserves accoun
   const created = f.dispatch('__proto__', 'create', {});
   assert.equal(created.ok, true); assert.equal(f.service.listAccount('__proto__').campaigns.length, 1);
   assert.deepEqual(f.service.listAccount('constructor').campaigns, []);
+});
+
+test('unused paid runs are host-only and refunds block every later rules boundary without consuming another run', t => {
+  const f = fixture(t), { campaignId } = party(f); start(f, campaignId); completeAndConfirm(f, campaignId);
+  const pilot = createPilotService({ storage: f.store }); f.service.pilot = pilot;
+  const commerce = { schema: 1, orders: {}, requests: {}, sessions: {}, events: {}, campaigns: {}, refunds: {},
+    entitlements: { first: { id: 'first', account: 'alice', status: 'paid', campaignId: null },
+      spare: { id: 'spare', account: 'alice', status: 'paid', campaignId: null } } };
+  f.store.writeJson('pilot:commerce', commerce);
+  assert.equal(f.service.snapshotForAccount(campaignId, 'alice').campaign.access.availableRuns, 2);
+  assert.equal(f.service.snapshotForAccount(campaignId, 'bob').campaign.access.availableRuns, 0);
+  const advanced = f.dispatch('alice', 'advance', { campaignId }); assert.equal(advanced.ok, true);
+  assert.equal(advanced.view.game.episodeIndex, 1);
+  const paid = f.store.readJson('pilot:commerce'); paid.entitlements.first.status = 'revoked';
+  f.store.writeJson('pilot:commerce', paid);
+  for (const episode of [1, 2, 3]) {
+    const record = f.store.readJson('campaign:' + campaignId); record.game.episodeIndex = episode;
+    record.game.phase = 'camp'; f.store.writeJson('campaign:' + campaignId, record);
+    for (const [command, payload] of [['act', { action: { type: 'complete' } }], ['level-confirm', {}], ['advance', {}]]) {
+      assert.equal(f.dispatch('alice', command, { campaignId, ...payload }).code, 'CAMPAIGN_REFUNDED');
+      assert.deepEqual(f.store.readJson('campaign:' + campaignId), record, 'Revoked access cannot change ' + command);
+    }
+  }
+  assert.equal(f.dispatch('alice', 'open', { campaignId }).ok, true, 'Saved records remain readable after refund');
+  assert.equal(f.dispatch('alice', 'language', { campaignId, uiLocale: 'zh-CN' }).ok, true);
+  assert.equal(f.store.readJson('pilot:commerce').entitlements.spare.campaignId, null, 'Gameplay never silently consumes a replacement purchase');
 });

@@ -301,3 +301,42 @@ test('all reducers preserve supplied state and use caller RNG', () => {
   assert.equal(JSON.stringify({ c, target }), before);
   assert.deepEqual(r.rollDice('2d6+3', { rng: low }), { ok: true, rolls: [1, 1], total: 5 });
 });
+
+test('conditional Inspiration rerolls one failed die and retains Advantage/Disadvantage', () => {
+  const c = actor('fighter', 2); c.heroicInspiration = true;
+  const rolled = r.checkAbility(c, { skill: 'perception', dc: 15, advantage: true, useInspiration: true, rng: sequence(0.1, 0.2, 0.9) });
+  assert.deepEqual(rolled.roll.rolls, [19, 5]); assert.equal(rolled.passed, true); assert.equal(rolled.character.heroicInspiration, false);
+  const passed = r.checkAbility(c, { skill: 'perception', dc: 10, useInspiration: true, rng: high });
+  assert.equal(passed.character.heroicInspiration, true);
+  const disadvantaged = r.checkAbility(c, { skill: 'perception', dc: 15, disadvantage: true, useInspiration: true, rng: sequence(0.1, 0.2, 0.9) });
+  assert.equal(disadvantaged.roll.natural, 5); assert.equal(disadvantaged.passed, false);
+});
+
+test('tool proficiency combines with a skill without adding proficiency twice', () => {
+  const c = actor('rogue', 3);
+  const check = r.checkAbility(c, { skill: 'sleight-of-hand', tool: 'thieves-tools', dc: 12, rng: sequence(0.1, 0.5) });
+  assert.equal(check.roll.advantage, true); assert.equal(check.roll.total, 18); // 11 + DEX3 + Expertise4
+});
+
+test('Hide preserves spent Inspiration and Tactical Mind resources in returned state', () => {
+  const c = actor('fighter', 2); c.heroicInspiration = true;
+  const result = r.takeAction(c, { actionId: 'hide', hiddenAllowed: true, useInspiration: true, rng: sequence(0, 0.99) });
+  assert.equal(result.character.hidden, true); assert.equal(result.character.heroicInspiration, false); assert.equal(result.character.turn.actions, 0);
+});
+
+test('monster-compatible attack resolution consumes conditions and includes blinded targets', () => {
+  const monster = foe({ id: 'attacker', effects: [{ id: 'sap' }], turn: { actions: 1 } });
+  const c = actor('fighter'); c.conditions = ['blinded'];
+  const result = r.resolveAttackRoll(monster, c, { bonus: 3, distanceFeet: 5, rng: high });
+  assert.equal(result.roll.advantage, false); assert.equal(result.roll.disadvantage, false);
+  assert.equal(result.character.effects.length, 0);
+});
+
+
+test('advancement revives a living downed character consistently with other HP gains', () => {
+  const c = actor('fighter'); Object.assign(c, { hp: 0, stable: true, conditions: ['unconscious', 'prone'], deathSaves: { successes: 2, failures: 1 } });
+  const result = r.advanceCharacter(c, { targetLevel: 2 });
+  assert.equal(result.character.hp, 8); assert.equal(result.character.stable, false);
+  assert.deepEqual(result.character.conditions, ['prone']); assert.deepEqual(result.character.deathSaves, { successes: 0, failures: 0 });
+  assert.equal(r.longRest(result.character).character.conditions.includes('unconscious'), false);
+});

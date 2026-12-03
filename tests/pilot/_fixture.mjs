@@ -20,7 +20,7 @@ export function sign(event, now, secret = stripeConfig.webhookSecret) {
 export function fixture(t, overrides = {}) {
   const storage = database(t);
   let time = 1800000000000;
-  const requests = [], sessions = new Map(), keys = new Map();
+  const requests = [], sessions = new Map(), disputes = new Map(), keys = new Map();
   const fetchImpl = async (url, options) => {
     requests.push({ url, options });
     let result;
@@ -30,18 +30,18 @@ export function fixture(t, overrides = {}) {
       let id = keys.get(key);
       if (!id) { id = 'cs_test_' + (sessions.size + 1); keys.set(key, id); }
       result = { id, url: 'https://checkout.stripe.com/c/pay/' + id, expires_at: Math.floor(time / 1000) + 3600 };
-      if (!sessions.has(id)) sessions.set(id, { ...result, mode: 'payment', payment_status: 'unpaid', currency: 'usd', amount_total: 1499,
+      if (!sessions.has(id)) sessions.set(id, { ...result, status: 'open', mode: 'payment', payment_status: 'unpaid', currency: 'usd', amount_total: 1499,
         payment_intent: 'pi_' + id, client_reference_id: form.get('client_reference_id'),
         metadata: { order_id: form.get('metadata[order_id]'), product: form.get('metadata[product]') },
         line_items: { data: [{ quantity: 1, price: { id: form.get('line_items[0][price]') } }] } });
     } else {
-      const id = new URL(url).pathname.split('/').at(-1); result = sessions.get(id);
+      const path = new URL(url).pathname, id = path.split('/').at(-1); result = path.includes('/disputes/') ? disputes.get(id) : sessions.get(id);
     }
     return new Response(JSON.stringify(result), { status: result ? 200 : 404 });
   };
   const service = createPilotService({ storage, stripe: stripeConfig, fetchImpl, now: () => time,
     authorizeCampaign: (account, campaignId) => ['host', 'friend'].includes(account) && campaignId.startsWith('cmp_'), ...overrides });
   const webhook = (type, id, object) => { const signed = sign({ id, type, data: { object } }, time); return service.processWebhook(signed.raw, signed.signature); };
-  return { service, storage, requests, sessions, now: () => time, advance: ms => { time += ms; }, webhook,
+  return { service, storage, requests, sessions, disputes, fetchImpl, now: () => time, advance: ms => { time += ms; }, webhook,
     pay: async (sessionId, eventId = 'evt_paid') => { sessions.get(sessionId).payment_status = 'paid'; return webhook('checkout.session.completed', eventId, { id: sessionId }); } };
 }

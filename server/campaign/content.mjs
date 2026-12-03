@@ -9,8 +9,17 @@ const all = (...predicates) => ({ type: 'all', predicates });
 const decision = (key, value) => ({ type: 'decision', key, value });
 const clue = (en, zh) => ({ type: 'clue', text: L(en, zh) });
 const choice = (id, en, zh, effects) => ({ id, text: L(en, zh), once: true, effects });
+const ACTOR_ART = {
+  'p0-keeper': 'keeper', 'p0-cook': 'mender', 'p0-lamp': 'lantern', 'p0-ember': 'brazier', 'p0-watermarks': 'watermarks',
+  'p1-grower': 'grower', 'p1-rafter': 'rafter', 'p1-seedkeeper': 'grower',
+  'p1-root-braid': 'root-braid', 'p1-marking-post': 'waypost', 'p1-memory-tree': 'orchard',
+  'p2-clockkeeper': 'scholar', 'p2-gardener': 'grower', 'p2-apprentice': 'mender',
+  'p2-signal-drum': 'signal-drum', 'p2-gutter-valve': 'valve', 'p2-night-window': 'night-window',
+  'p3-skykeeper': 'keeper', 'p3-seedmender': 'mender', 'p3-roadwarden': 'warden',
+  'p3-west-light': 'lantern', 'p3-middle-light': 'lantern', 'p3-east-light': 'lantern', 'p3-rescue-cradle': 'seed',
+};
 const actor = (id, en, zh, x, y, dialogue, choices) => ({
-  id, name: L(en, zh), position: { x, y }, dialogue, choices, choicePolicy: 'one-per-party', source: original,
+  id, name: L(en, zh), position: { x, y }, art: ACTOR_ART[id], dialogue, choices, choicePolicy: 'one-per-party', source: original,
 });
 const foe = (id, definitionId, x, y, minPlayers = 2) => ({ id, definitionId, position: { x, y }, minPlayers });
 const encounter = (id, title, region, monsters) => ({
@@ -93,6 +102,8 @@ export const MONSTER_DEFINITIONS = {
 };
 
 export const QUEST_ITEMS = {
+  potion: { id: 'potion', name: L('Potion of Healing', '治疗药水'), kind: 'consumable',
+    source: { kind: 'srd-5.2.1', license: 'CC-BY-4.0', reference: 'https://www.dndbeyond.com/srd' } },
   shared_ember: { id: 'shared_ember', name: L('Shared Ember', '共守的火种'), kind: 'quest', source: original },
   seed_thread: { id: 'seed_thread', name: L('Seed Thread', '种绳'), kind: 'quest', source: original },
   rain_dial: { id: 'rain_dial', name: L('Rain Dial', '雨刻盘'), kind: 'quest', source: original },
@@ -337,6 +348,10 @@ const vigil = {
       ]),
   ],
   interactables: [
+    actor('p3-rescue-cradle', 'Rescue Cradle', '救护摇篮', 12, 6,
+      L('A little medical chest is built into the seed cradle. Its weather-swollen latch can be released with thieves’ tools. The keeper has left a healing draught for anyone who can reach it safely.', '种子摇篮里嵌着一只小药箱。受潮变形的锁扣可以用盗贼工具打开。守灯人在里面留了一瓶治疗药水，给能平安取到它的人。'), [
+        choice('read-rescue-label', 'Read the latch’s safety label.', '阅读锁扣旁的安全说明。', [clue('The latch is not trapped. Open it with a careful tool check; a Thief can use Fast Hands while an encounter is in progress.', '锁扣没有陷阱。可以用工具谨慎开启；盗贼子职的游荡者在遭遇中也能使用快手操作。')]),
+      ]),
     actor('p3-west-light', 'West Terrace Lantern', '西台灯', 4, 7,
       L('The western bracket faces the ferry crossing where the journey began. Below, a patient light answers through the haze.', '西侧灯架朝向旅途起点的渡口。下方，一盏耐心的灯穿过薄雾回应着。'), [
         choice('prepare-west', 'Set the western lantern and remember the first promise.', '安好西台灯，记起最初的约定。', [flag('p3-west')]),
@@ -363,6 +378,38 @@ const vigil = {
   chronicle: { summary: L('At the Quiet Spindle, the party kept the sky-seed vigil and chose the lights that would welcome next year’s travelers.', '在静纺驿站，队伍守住了天种之夜，并选择了迎接来年旅人的灯火。'), decisionKeys: ['road-charter', 'orchard-route', 'rain-allocation', 'road-pattern'] },
   illustration: illustration('Three mountain terraces with tiny amber lanterns under immense cool stars, luminous seeds drifting over a sheltered campfire, a warm empty seat; original pixel scene, no text.', '辽阔冷星下，三座山顶露台点着细小的琥珀灯；发光种子飘过避风篝火，火边留着一个温暖的空位；原创像素场景，不画文字。', '100% 35%'),
 };
+
+// Optional opportunities make character skills visible without making a lucky
+// roll a requirement for story progress. DCs, tools and results are content-owned;
+// clients submit only target/check IDs and supported resource preferences.
+prologue.interactables.find(target => target.id === 'p0-watermarks').checks = [{
+  id: 'old-ferry-marks', label: L('Spot the oldest safe-water mark', '辨认最早的安全水位记'),
+  ability: 'WIS', skill: 'perception', dc: 10, repeatable: false,
+  onSuccess: [flag('p0-old-route'), clue('A tiny mark beneath the flood lines shows the old ferry landing. Your chronicle can preserve a route almost forgotten.', '洪水刻线下的一枚小记号，标出了旧渡船的停靠处。你们的纪事能保留一条几乎被遗忘的路。')],
+  onFailure: [clue('The oldest marks have worn smooth. Oru still knows the maintained landing, so the crossing remains repairable.', '最早的刻痕已被磨平。奥鲁仍认得维护中的码头，因此修复渡口并不受影响。')],
+}];
+clockhouse.interactables.find(target => target.id === 'p2-signal-drum').checks = [{
+  id: 'borrowed-rhythm', label: L('Trace the borrowed weather rhythm', '追查借雨节奏'),
+  ability: 'INT', skill: 'investigation', dc: 13, repeatable: false,
+  onSuccess: [flag('p2-rhythm-understood'), clue('The drum contains notes from several generations of keepers. You separate their intended rhythm from the repeating debt signal and record the repair for the next apprentice.', '信号鼓里留着几代守钟人的记录。你们分清了原本的节奏与重复的欠雨信号，并为下一位学徒记下修复方法。')],
+  onFailure: [clue('The overlapping notes resist a quick explanation. The labeled neutral lever still stops the false signal safely.', '重叠的音符一时难以分辨。带有标识的中位杆，仍能安全地停下错误信号。')],
+}];
+vigil.interactables.find(target => target.id === 'p3-rescue-cradle').checks = [{
+  id: 'release-latch', label: L('Release the medical chest latch', '打开药箱锁扣'),
+  ability: 'DEX', skill: 'sleight-of-hand', tool: 'thieves-tools', mode: 'lock', dc: 12, repeatable: false,
+  onSuccess: [flag('p3-rescue-open'), { type: 'item', itemId: 'potion', count: 1 }, clue('The latch yields. One Potion of Healing joins the party’s shared supplies.', '锁扣打开了。一瓶治疗药水加入队伍的共用补给。')],
+  onFailure: [clue('The bent latch will not release quickly. The keeper can repair it after the vigil; no seed or road objective depends on this chest.', '弯曲的锁扣没能迅速打开。守夜结束后，守灯人会修理它；天种与道路的目标都不依赖这只药箱。')],
+}];
+clockhouse.traversals = [{
+  id: 'gallery-ladder', label: L('Gallery service ladder', '廊间检修梯'),
+  description: L('Climb over the low service wall. The handholds are safe; climbing normally costs extra movement.', '沿稳固把手翻过低矮检修墙。正常攀爬需要额外移动距离。'),
+  from: { x: 7, y: 7 }, to: { x: 9, y: 7 }, kind: 'climb', distanceFeet: 20, bidirectional: true, art: 'ladder',
+}];
+vigil.traversals = [{
+  id: 'terrace-handholds', label: L('Terrace ridge handholds', '露台石脊把手'),
+  description: L('Take the maintained handholds over the terrace ridge. A Thief climbs without the usual extra movement cost; a longer route remains open by the bridges.', '借助维护良好的把手翻越露台石脊。盗贼子职攀爬时无需通常的额外移动消耗；栈桥仍提供较长的普通路线。'),
+  from: { x: 6, y: 8 }, to: { x: 11, y: 8 }, kind: 'climb', distanceFeet: 35, bidirectional: true, art: 'handholds',
+}];
 
 export const CAMPAIGN = {
   ...CAMPAIGN_SUMMARY, schemaVersion: CONTENT_SCHEMA_VERSION,

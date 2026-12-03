@@ -47,6 +47,12 @@ export function createCampaignNarrator({ storage, pilot, runMutation = fn => Pro
   for (const [key, value] of Object.entries({ maxOutputTokens, maxInputTokens, maxCostCents, timeoutMs, maxConcurrent })) {
     assert(integer(value, key === 'maxCostCents' ? 0 : 1), 'INVALID_NARRATION_LIMIT', 'Invalid narration limit: ' + key);
   }
+  function accessAllowed(record) {
+    if (!record?.game) return false;
+    if (record.game.episodeIndex === 0) return true;
+    const host = record.members?.find(member => member.id === record.hostId && member.active) || record.members?.find(member => member.active);
+    return !!host && pilot.getCampaignAccess(host.account, record.id).allowed;
+  }
   const current = new Map();
   let inFlight = 0;
   function invalidate(campaignId, state = null) {
@@ -62,6 +68,7 @@ export function createCampaignNarrator({ storage, pilot, runMutation = fn => Pro
       const job = { id: 'nar_' + hash(trigger.campaignId + ':' + trigger.version + ':' + trigger.kind), campaignId: trigger.campaignId,
         version: trigger.version, episodeIndex: trigger.episodeIndex, locale: normalizeLocale(record?.narrationLocale), kind: trigger.kind, createdAt: now(), status: 'prepared' };
       if (!sceneMatches(record, job) || controller.signal.aborted) return { skipped: 'stale' };
+      if (!accessAllowed(record)) return { skipped: 'access-revoked' };
       if (storage.readJson(jobKey(job.id), null)) return { skipped: 'duplicate' };
       const messages = promptFor(record, trigger.kind);
       // UTF-8 bytes plus framing deliberately overestimate input tokens. They
@@ -79,7 +86,7 @@ export function createCampaignNarrator({ storage, pilot, runMutation = fn => Pro
     const { job, messages } = prepared;
     const dispatched = await runMutation(() => {
       const record = storage.readJson(campaignKey(job.campaignId), null);
-      if (!sceneMatches(record, job) || controller.signal.aborted || inFlight >= maxConcurrent) {
+      if (!sceneMatches(record, job) || !accessAllowed(record) || controller.signal.aborted || inFlight >= maxConcurrent) {
         pilot.usage.cancel(job.campaignId, job.id, { knownUnbilled: true });
         storage.writeJson(jobKey(job.id), { ...job, status: 'cancelled-before-dispatch' });
         return false;
@@ -113,8 +120,8 @@ export function createCampaignNarrator({ storage, pilot, runMutation = fn => Pro
       const record = storage.readJson(campaignKey(job.campaignId), null);
       const validText = typeof result?.text === 'string' && result.text.trim().length > 0 &&
         result.text.length <= 800 && Buffer.byteLength(result.text, 'utf8') <= maxOutputTokens * 4 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(result.text);
-      if (controller.signal.aborted || !sceneMatches(record, job) || !validText) {
-        storage.writeJson(jobKey(job.id), { ...job, status: 'fallback', finishedAt: now(), reason: controller.signal.aborted ? 'cancelled' : !sceneMatches(record, job) ? 'stale' : 'invalid-provider-output' });
+      if (controller.signal.aborted || !sceneMatches(record, job) || !accessAllowed(record) || !validText) {
+        storage.writeJson(jobKey(job.id), { ...job, status: 'fallback', finishedAt: now(), reason: controller.signal.aborted ? 'cancelled' : !sceneMatches(record, job) ? 'stale' : !accessAllowed(record) ? 'access-revoked' : 'invalid-provider-output' });
         return { appended: false };
       }
       const text = result.text.trim();
