@@ -2,7 +2,9 @@
 
 An original cooperative pixel-fantasy campaign for **2–5 players**, with English and Simplified Chinese interfaces and narration. A free prologue leads into three persistent episodes: a walking orchard, a rain clockhouse and a sky-seed vigil. Players share a campaign, make civic choices, discover individual objectives and resume their characters and chronicles across devices.
 
-This is the **v2 development branch, `codex/lantern-road-v2`**. The earlier checkpoint remains separate. The campaign software, bounded rules, persistence and pilot payment/evidence systems are implemented and under verification. The UI is undergoing a competitor-informed redesign; visual acceptance has equal priority with core systems. Human rules review, observed playtests, pacing, the art-production benchmark and real commercial gates remain pending. See [implementation status](docs/reconstruction/implementation-status.md) for current evidence and limits.
+This is the **v2 development branch, `codex/lantern-road-v2`**. The earlier checkpoint remains separate. The campaign software, bounded rules, persistence and pilot payment/evidence systems are implemented. A first competitor-informed visual pass puts the world, party and actions together, with selectable pixel and illustrated tabletop presentations. Visual acceptance has equal priority with core systems. Human rules review, observed playtests, pacing, production art and real commercial gates remain pending. See [implementation status](docs/reconstruction/implementation-status.md) for current evidence and limits.
+
+During play, use **Menu → Choose your view** to switch between atmospheric pixel fantasy and illustrated tabletop. Outside play, use **Presentation** in the footer. The preference stays in this browser for the current account/server; party members can choose independently and switch without changing their campaign.
 
 ## Run locally
 
@@ -61,6 +63,7 @@ Browser tools require Playwright Chromium (`npx playwright install chromium`) or
 - [Current implementation and verification status](docs/reconstruction/implementation-status.md)
 - [Rules scope and attribution](docs/reconstruction/rules-conformance.md)
 - [Art production and sources](docs/reconstruction/art-production.md)
+- [Competitor study and visual direction](docs/design/competitor-study.md)
 - [Human validation packet](docs/reconstruction/validation-packet.md)
 - [Storage backup/restore operations](docs/reconstruction/operations.md)
 - [Pilot merchant, consent, evidence and retention runbook](docs/reconstruction/pilot-runbook.md)

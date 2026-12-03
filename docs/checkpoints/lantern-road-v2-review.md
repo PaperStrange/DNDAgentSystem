@@ -32,7 +32,13 @@ Real transport coverage now exercises account privacy, subscriptions, persistenc
 
 The first broad run caught two tactical-driver problems. Legal resource use and feature assertions were corrected, the same party/seed matrix was rerun, and the final full suite passed. Payment/model providers in automated tests are local fixtures; there were no real charges or live-model cost measurements.
 
-The presentation switch, revised layout, and final art output require their own final browser/art evidence after source freeze. Append that evidence below when verified; do not infer it from the core suite.
+## Verified presentation evidence
+
+The full three-browser, four-chapter journey passed in **358 seconds** with 337 rendered UI commands, seven reactions, ten rests, signed-fixture purchase fulfillment, level-three completion, both presentations/locales, 320-pixel layout, 200% zoom, downloads and logout. A separate **31-second** real-server follow-up then verified corrected movement highlights, two actual keyboard moves across style switching, selected-target feedback and removal of End Turn during exploration. Preference changes preserve campaign version, survive authenticated reload, and remain independent between players.
+
+Nine art tests and **51 rendering checks** passed across 17 compositions and three DPR values. Both browser runs produced **69 passing automated accessibility/touch audits**; manual canvas and human accessibility review remain open. The core checkpoint `6dc9080` passed all four remote CI jobs. Final visual source and evidence receive their own commit/checks.
+
+See the [durable validation manifest](lantern-road-v2-validation.json), [UI verification](lantern-road-v2-ui-verification.md), and [actual before/after captures](../design/evidence/README.md). The concept remains explicitly labeled non-gameplay.
 
 ## Remaining acceptance
 

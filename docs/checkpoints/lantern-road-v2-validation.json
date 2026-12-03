@@ -1,0 +1,306 @@
+{
+  "checkedAt": "2026-12-03T16:06:47.964622+00:00",
+  "branch": "codex/lantern-road-v2",
+  "baseHead": "a35732115f0df0957855bc45c574d8deca3b7de4",
+  "scope": "Core integration run before the final visual pass; subsequent focused art/transport and browser evidence are recorded separately.",
+  "node": "v24.22.3",
+  "checks": [
+    {
+      "name": "unit",
+      "command": [
+        "npm",
+        "test"
+      ],
+      "exitCode": 1,
+      "durationSeconds": 91.37,
+      "observedCounts": {
+        "tests": 412,
+        "suites": 0,
+        "pass": 410,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "failures": [
+        "\u2716 rogue/cleric completes all four episodes with seed 730, durable restart, and exactly-once milestones (979.330257ms)",
+        "\u2716 fighter/rogue/cleric completes all four episodes with seed 901, durable restart, and exactly-once milestones (12621.963766ms)"
+      ],
+      "localLog": "/tmp/lantern-v2-unit.log"
+    },
+    {
+      "name": "typecheck",
+      "command": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 2.29,
+      "localLog": "/tmp/lantern-v2-typecheck.log"
+    },
+    {
+      "name": "content",
+      "command": [
+        "npm",
+        "run",
+        "validate:content"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 0.51,
+      "observedValidatedLegacyMaps": 6,
+      "localLog": "/tmp/lantern-v2-content.log"
+    },
+    {
+      "name": "gate-selftest",
+      "command": [
+        "node",
+        "tools/ci-gate/selftest.mjs"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 1.72,
+      "observedPassedAssertions": 8,
+      "localLog": "/tmp/lantern-v2-gate-selftest.log"
+    },
+    {
+      "name": "auth",
+      "command": [
+        "npm",
+        "run",
+        "auth"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 7.62,
+      "observedPassedAssertions": 11,
+      "localLog": "/tmp/lantern-v2-auth.log"
+    },
+    {
+      "name": "security",
+      "command": [
+        "node",
+        "tools/security-test.mjs"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 4.58,
+      "observedPassedAssertions": 19,
+      "localLog": "/tmp/lantern-v2-security.log"
+    },
+    {
+      "name": "campaign-sim",
+      "command": [
+        "npm",
+        "run",
+        "sim:campaign"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 15.72,
+      "result": {
+        "players": 2,
+        "composition": [
+          "fighter",
+          "cleric"
+        ],
+        "seed": 421,
+        "completedEpisodes": null,
+        "finalLevels": [
+          3,
+          3
+        ],
+        "chronicleEvents": 1026,
+        "restCommands": 7,
+        "waitCommands": 2,
+        "humanPlaytest": false,
+        "episodeCompletions": 4
+      },
+      "localLog": "/tmp/lantern-v2-campaign-sim.log"
+    },
+    {
+      "name": "gate-branch",
+      "command": [
+        "node",
+        "tools/ci-gate/compliance-check.mjs",
+        "branch-names",
+        "--branch",
+        "codex/lantern-road-v2"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 0.07,
+      "localLog": "/tmp/lantern-v2-gate-branch.log"
+    },
+    {
+      "name": "gate-exemptions",
+      "command": [
+        "node",
+        "tools/ci-gate/compliance-check.mjs",
+        "no-persisted-exemptions"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 0.08,
+      "localLog": "/tmp/lantern-v2-gate-exemptions.log"
+    },
+    {
+      "name": "gate-audit",
+      "command": [
+        "node",
+        "tools/ci-gate/compliance-check.mjs",
+        "merge-audit",
+        "--head",
+        "HEAD"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 0.09,
+      "localLog": "/tmp/lantern-v2-gate-audit.log"
+    },
+    {
+      "name": "unit-final",
+      "command": [
+        "npm",
+        "test"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 84.21,
+      "observedCounts": {
+        "tests": 419,
+        "suites": 0,
+        "pass": 419,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "supersedes": "unit",
+      "retainedTacticalSeeds": [
+        421,
+        730,
+        842,
+        901,
+        1224,
+        422
+      ],
+      "localLog": "/tmp/lantern-v2-unit-final.log"
+    },
+    {
+      "name": "typecheck-final",
+      "command": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "exitCode": 0,
+      "durationSeconds": 1.14,
+      "localLog": "/tmp/lantern-v2-typecheck-final.log"
+    }
+  ],
+  "focusedPilotAndLlm": {
+    "command": "node --test tests/pilot/*.test.mjs tests/reconstruction/llm-bounds.test.mjs",
+    "tests": 47,
+    "pass": 47,
+    "fail": 0,
+    "liveProviders": false,
+    "realLoopbackOperatorCli": true
+  },
+  "finalCoreCheckedAt": "2026-12-03T16:14:59.858741+00:00",
+  "finalCoreStatus": "pass",
+  "visualRenderVerification": {
+    "artTests": 9,
+    "artTestsPassed": 9,
+    "referenceCompositions": 17,
+    "dprChecks": 51,
+    "devicePixelRatios": [
+      1,
+      1.25,
+      2
+    ],
+    "humanAcceptance": false,
+    "referenceManifest": "../../public/assets/campaign/reference-scenes/verification.json"
+  },
+  "postTabletopModuleTransport": {
+    "command": "node --test tests/campaign/contracts.test.mjs tests/campaign/service-worker.test.mjs tests/campaign/transport.test.mjs",
+    "tests": 13,
+    "passed": 13,
+    "failed": 0,
+    "realLoopbackServer": true
+  },
+  "coreCheckpointCI": {
+    "commit": "6dc9080d84e095b4f8def534941db06226653944",
+    "url": "https://github.com/PaperStrange/DNDAgentSystem/actions/runs/47149303170",
+    "jobs": {
+      "test": "success",
+      "journey": "success",
+      "browser": "success",
+      "compliance": "success"
+    },
+    "scope": "Core checkpoint; this predates the revised presentation UI/browser harness."
+  },
+  "fullBrowserJourney": {
+    "passed": true,
+    "completedAt": "2026-12-03T16:33:33.748Z",
+    "locales": [
+      "en",
+      "zh-CN"
+    ],
+    "realPlayers": 3,
+    "paidBySignedFixtureWebhook": true,
+    "renderOnlyFixtures": false,
+    "presentationModes": [
+      "pixel",
+      "tabletop"
+    ],
+    "localPresentationIsolation": true,
+    "elapsedSeconds": 358,
+    "actions": {
+      "move": 206,
+      "interact": 28,
+      "initiative-swap": 7,
+      "reaction": 7,
+      "attack": 21,
+      "endturn": 23,
+      "cast": 9,
+      "wait": 3,
+      "rest": 10,
+      "enemy-turn": 7,
+      "feature": 3,
+      "dash": 1
+    },
+    "episodes": [
+      {
+        "id": "crossing-light",
+        "level": 1
+      },
+      {
+        "id": "walking-orchard",
+        "level": 1
+      },
+      {
+        "id": "rain-clockhouse",
+        "level": 2
+      },
+      {
+        "id": "sky-seed-vigil",
+        "level": 3
+      }
+    ],
+    "reactions": 7,
+    "rests": 10,
+    "commands": 337
+  },
+  "presentationFollowup": {
+    "passed": true,
+    "scope": "presentation",
+    "completedAt": "2026-12-03T16:34:36.184Z",
+    "elapsedSeconds": 31,
+    "presentationModes": [
+      "pixel",
+      "tabletop"
+    ],
+    "localPresentationIsolation": true,
+    "realKeyboardMoves": 2,
+    "explorationEndTurnHidden": true
+  },
+  "accessibilityAudits": {
+    "screens": 69,
+    "violations": 0,
+    "frequentTouchTargetFailures": 0,
+    "manualReviewPending": true
+  }
+}
