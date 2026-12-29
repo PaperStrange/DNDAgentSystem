@@ -1,31 +1,10 @@
 // Browser journey policy. Every mutation uses the rendered controls; evaluate is
 // used only to inspect the public viewer snapshot, never to send game commands.
 import assert from 'node:assert/strict';
-const distance = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 5;
-const key = p => `${p.x},${p.y}`;
-const alive = actor => actor && !actor.dead && actor.hp > 0;
+import { alive, distance, key, paths, sight } from './campaign-navigation.mjs';
+
 const control = (page, name) => page.locator(`[data-focus="${name}"]`);
 const snapshot = page => page.evaluate(() => structuredClone(window.__campaignApp.state.view));
-const walkable = (view, p) => view.map.rows[p.y]?.[p.x] !== undefined && !'#~T'.includes(view.map.rows[p.y][p.x]);
-function sight(view, from, to) {
-  let x = from.x, y = from.y, error = Math.abs(to.x - x) - Math.abs(to.y - y);
-  const dx = Math.abs(to.x - x), dy = -Math.abs(to.y - y), sx = x < to.x ? 1 : -1, sy = y < to.y ? 1 : -1;
-  while (x !== to.x || y !== to.y) { const twice = 2 * error, px = x, py = y; if (twice >= dy) { error += dy; x += sx; } if (twice <= dx) { error += dx; y += sy; } if (x !== px && y !== py && !walkable(view, { x, y: py }) && !walkable(view, { x: px, y })) return false; if ((x !== to.x || y !== to.y) && !walkable(view, { x, y })) return false; } return true;
-}
-function paths(view, actor) {
-  const result = new Map([[key(actor.position), { point: actor.position, cost: 0, path: [] }]]), queue = [result.get(key(actor.position))];
-  while (queue.length) {
-    queue.sort((a, b) => a.cost - b.cost); const here = queue.shift(); if (here.cost !== result.get(key(here.point)).cost) continue;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      if (!dx && !dy) continue; const point = { x: here.point.x + dx, y: here.point.y + dy };
-      if (!walkable(view, point) || dx && dy && (!walkable(view, { x: point.x, y: here.point.y }) || !walkable(view, { x: here.point.x, y: point.y }))) continue;
-      const occupant = view.actors.find(a => a.id !== actor.id && !a.dead && key(a.position) === key(point)); if (occupant && occupant.kind !== actor.kind) continue;
-      const cost = here.cost + (occupant || view.map.rows[point.y][point.x] === '^' ? 10 : 5); if (cost >= (result.get(key(point))?.cost ?? Infinity)) continue;
-      const entry = { point, cost, path: [...here.path, point], occupied: !!occupant }; result.set(key(point), entry); queue.push(entry);
-    }
-  }
-  return [...result.values()].filter(point => !point.occupied);
-}
 export async function createBrowserJourney(pages, { capture = async () => {}, onMilestone = async () => {} } = {}) {
   const host = pages[0], pageById = new Map(), coverage = { actions: {}, episodes: [], reactions: 0, rests: 0, commands: 0 };
   for (const page of pages) pageById.set((await snapshot(page)).me.id, page);

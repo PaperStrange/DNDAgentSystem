@@ -70,7 +70,9 @@ const runtime = new DurableRuntime(rooms, players, accountSessions, { onFailure(
   }
   setTimeout(() => process.exit(1), 20);
 } });
-const narrator = createCampaignNarrator({ storage, pilot, runMutation: fn => runtime.run(fn), onChange: broadcastCampaign });
+const npcDialogue = process.env.DND_NPC_DIALOGUE === '1' && process.env.DND_OFFLINE !== '1';
+const narrator = createCampaignNarrator({ storage, pilot, npcDialogue,
+  runMutation: fn => runtime.run(fn), onChange: broadcastCampaign });
 rooms.bindRegistry(pid => players.get(pid)?.name || pid, pid => !!players.get(pid)?.online,
   broadcastRoom, uniqueIpCount, pid => players.get(pid) || null, pid => players.get(pid)?.account || null);
 runtime.restore();
@@ -257,7 +259,13 @@ function recordCampaignMilestones(player, msg, result, before) {
   if (after.game) runtime.emit(() => {
     const trigger = { campaignId: after.id, version: after.version, episodeIndex: after.game.episodeIndex };
     narrator.invalidate(after.id, trigger);
-    if (narrationKind) narrator.schedule({ ...trigger, kind: narrationKind }).catch(error => {
+    // Only a newly committed public NPC exchange can schedule a selection.
+    // Opening or reconnecting to an existing journal never dispatches work.
+    const choice = npcDialogue && msg.t === 'campaign:act' && msg.action?.type === 'interact' && trigger.episodeIndex === 0 &&
+      after.game.chronicle.findLast(entry => entry.id > before.game.logSequence && entry.key === 'story.choice' && entry.reply && !entry.privateTo);
+    if (!choice && !narrationKind) return;
+    const milestone = choice ? { kind: 'npc-dialogue', eventId: choice.id } : { kind: narrationKind };
+    narrator.schedule({ ...trigger, ...milestone }).catch(error => {
       if (!runtime.failed) console.error('[narration] Using authored fallback:', error.code || error.message);
     });
   });
