@@ -1,24 +1,22 @@
-// Opt-in visual comparison sandbox. One in-memory, real rules-engine game feeds
-// every renderer. No storage, account, model, payment, or campaign-service calls.
+// Opt-in solo preview and visual comparison sandbox. Separate in-memory
+// instances share the production rules without account, storage, model,
+// payment or campaign-service calls.
 import { randomBytes } from 'node:crypto';
 import { createCampaignGame, applyAction, snapshotGame } from './engine.mjs';
 import { validateCampaignAction } from '../../public/shared/campaign-contract.mjs';
+import { SUPPORTED_LOCALES } from '../../public/shared/campaign-content.mjs';
+import { SOLO_MEMBERS as PRESETS } from '../../public/shared/reedwake.mjs';
 
-const PRESETS = Object.freeze([
-  { id: 'lab-fighter', name: 'Rowan', presetId: 'fighter' },
-  { id: 'lab-rogue', name: 'Pip', presetId: 'rogue' },
-  { id: 'lab-cleric', name: 'Mira', presetId: 'cleric' },
-]);
 const FIELDS = { create: ['op'], select: ['op', 'sessionId', 'memberId'], reset: ['op', 'sessionId'],
   act: ['op', 'sessionId', 'memberId', 'action'] };
 const TEXT = {
   INVALID_REQUEST: ['Choose a supported demo request.', '请选择支持的演示请求。'],
   INVALID_ACTION: ['Choose a supported game action.', '请选择支持的游戏行动。'],
   INVALID_MEMBER: ['Choose one of the three demo characters.', '请选择三个演示角色之一。'],
-  SESSION_NOT_FOUND: ['This demo has expired. Start a new comparison.', '本次演示已过期，请重新开始比较。'],
+  SESSION_NOT_FOUND: ['This session has expired. Start a new adventure.', '本次体验已过期，请重新开始冒险。'],
   SESSION_LIMIT: ['The demo is busy. Try again after an existing session expires.', '演示已满，请在已有会话过期后重试。'],
   RATE_LIMIT: ['Please wait before sending more demo requests.', '请稍候再发送演示请求。'],
-  ACTION_LIMIT: ['Reset the demo to continue comparing.', '请重置演示后继续比较。'],
+  ACTION_LIMIT: ['Reset the game to play again.', '请重置游戏后再玩。'],
   METHOD_NOT_ALLOWED: ['Use a JSON POST request.', '请发送 JSON POST 请求。'],
   ORIGIN_NOT_ALLOWED: ['Open the demo on this server.', '请在此服务器上打开演示。'],
   PAYLOAD_TOO_LARGE: ['The demo request is too large.', '演示请求过大。'],
@@ -62,7 +60,7 @@ function readBody(req, limit = 16384) {
   });
 }
 
-export function createArtLab({ now = Date.now, seed = 421, maxSessions = 32, ttlMs = 20 * 60 * 1000,
+export function createArtLab({ solo = false, now = Date.now, seed = 421, maxSessions = 32, ttlMs = (solo ? 45 : 20) * 60 * 1000,
   maxActions = 1000, maxRequestsPerMinute = 120, maxCreatesPerMinute = 8 } = {}) {
   for (const [value, min, max] of [[maxSessions, 1, 128], [ttlMs, 1, 3600000], [maxActions, 1, 2000],
     [maxRequestsPerMinute, 1, 600], [maxCreatesPerMinute, 1, 32]]) {
@@ -71,7 +69,7 @@ export function createArtLab({ now = Date.now, seed = 421, maxSessions = 32, ttl
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('Invalid art-lab seed');
   const sessions = new Map(), creators = new Map();
   const members = () => PRESETS.map(member => ({ ...member }));
-  const newGame = id => createCampaignGame({ campaignId: id, members: members(), narrationLocale: 'en', seed });
+  const newGame = locale => createCampaignGame({ campaignId: solo ? 'solo-reedwake' : 'art-lab-reedwake', members: members(), narrationLocale: locale, seed });
   function prune() {
     const time = now();
     for (const [id, session] of sessions) if (session.expiresAt <= time) sessions.delete(id);
@@ -79,17 +77,23 @@ export function createArtLab({ now = Date.now, seed = 421, maxSessions = 32, ttl
   }
   function view(session) {
     const selected = PRESETS.find(member => member.id === session.selectedMemberId);
-    return { view: 'campaign', campaign: { id: session.game.campaignId, status: 'active', version: session.version,
-      narrationLocale: 'en', episode: session.game.episodeIndex, episodeIndex: session.game.episodeIndex,
-      members: members().map(member => ({ ...member, ready: true, online: true })) },
-    me: { ...selected, uiLocale: 'en', isHost: true, active: true }, game: snapshotGame(session.game, selected.id) };
+    const game = snapshotGame(session.game, selected.id);
+    // Neither ephemeral mode exposes campaign advancement or checkout. The
+    // dispatcher can only apply normal rules actions within this one chapter.
+    game.canAdvance = false;
+    game.advancement = null;
+    return { view: 'campaign', ...(solo ? { solo: true } : {}), campaign: { id: session.game.campaignId, status: 'active', version: session.version,
+      narrationLocale: session.uiLocale, episode: session.game.episodeIndex, episodeIndex: session.game.episodeIndex,
+      members: members().map(member => ({ ...member, ready: true, online: true, uiLocale: session.uiLocale })) },
+    me: { ...selected, uiLocale: session.uiLocale, isHost: true, active: true }, game };
   }
   const success = session => response(200, { ok: true, sessionId: session.id, selectedMemberId: session.selectedMemberId,
     members: members(), expiresAt: session.expiresAt, view: view(session) });
   function dispatch(message, { clientKey = 'local' } = {}) {
     prune();
     if (!message || typeof message !== 'object' || Array.isArray(message) || typeof message.op !== 'string' || !bounded(message) ||
-        !Object.hasOwn(FIELDS, message.op) || Object.keys(message).some(key => !FIELDS[message.op].includes(key))) return failure('INVALID_REQUEST');
+        !Object.hasOwn(FIELDS, message.op) || Object.keys(message).some(key => key !== 'uiLocale' && !FIELDS[message.op].includes(key)) ||
+        Object.hasOwn(message, 'uiLocale') && !SUPPORTED_LOCALES.includes(message.uiLocale)) return failure('INVALID_REQUEST');
     if (message.op === 'create') {
       const rate = creators.get(clientKey) || { started: now(), count: 0 };
       if (rate.count >= maxCreatesPerMinute || !creators.has(clientKey) && creators.size >= 256) return failure('RATE_LIMIT', 429);
@@ -97,7 +101,8 @@ export function createArtLab({ now = Date.now, seed = 421, maxSessions = 32, ttl
       if (sessions.size >= maxSessions) return failure('SESSION_LIMIT', 429);
       const id = 'lab_' + randomBytes(24).toString('hex');
       // The game's public comparison identifier is not the session bearer key.
-      const session = { id, game: newGame('art-lab-reedwake'), selectedMemberId: PRESETS[0].id, version: 1,
+      const uiLocale = message.uiLocale ?? 'en';
+      const session = { id, uiLocale, game: newGame(uiLocale), selectedMemberId: PRESETS[0].id, version: 1,
         expiresAt: now() + ttlMs, actions: 0, rate: { started: now(), count: 0 } };
       sessions.set(id, session); return success(session);
     }
@@ -106,7 +111,7 @@ export function createArtLab({ now = Date.now, seed = 421, maxSessions = 32, ttl
     if (now() - session.rate.started >= 60000) session.rate = { started: now(), count: 0 };
     if (++session.rate.count > maxRequestsPerMinute) return failure('RATE_LIMIT', 429, { view: view(session) });
     if (message.op === 'reset') {
-      session.game = newGame(session.game.campaignId); session.selectedMemberId = PRESETS[0].id; session.actions = 0;
+      session.game = newGame(message.uiLocale ?? session.uiLocale); session.selectedMemberId = PRESETS[0].id; session.actions = 0;
     } else {
       const memberId = message.memberId ?? session.selectedMemberId;
       if (!PRESETS.some(member => member.id === memberId) || message.op === 'select' && !message.memberId) return failure('INVALID_MEMBER', 400, { view: view(session) });
@@ -119,7 +124,15 @@ export function createArtLab({ now = Date.now, seed = 421, maxSessions = 32, ttl
         session.game = result.game; session.actions++;
       }
       session.selectedMemberId = memberId;
+      // A solo player drives all three characters. Show the correct action
+      // catalog immediately when initiative or a reaction passes control.
+      if (solo && message.op === 'act') {
+        const next = session.game.reaction?.memberId || session.game.turnActorId;
+        if (PRESETS.some(member => member.id === next)) session.selectedMemberId = next;
+      }
     }
+    session.uiLocale = message.uiLocale ?? session.uiLocale;
+    if (solo) session.expiresAt = now() + ttlMs;
     session.version++; return success(session);
   }
   async function handleHttp(req, res) {

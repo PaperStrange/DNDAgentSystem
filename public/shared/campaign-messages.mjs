@@ -52,7 +52,11 @@ export function campaignRuleError(code, locale='en') {
 export function renderCampaignEvent(entry, locale='en', actors=[]) {
   locale = normalizeLocale(locale); const zh = locale === 'zh-CN', a = entry?.args || {};
   const local = value => localizedText(value,locale);
-  if (entry?.text || entry?.message) return local(entry.text || entry.message);
+  if (entry?.text || entry?.message) {
+    const primary = local(entry.text || entry.message);
+    const followUp = entry.key === 'story.choice' ? entry.reply : entry.key === 'episode.complete' ? a.summary : null;
+    return followUp ? [primary, local(followUp)].filter(Boolean).join(zh ? '' : ' ') : primary;
+  }
   const choose = (en, cn) => zh ? cn : en;
   const name = id => local(actors.find(actor => actor.id === id)?.name) || choose('A traveler','一位旅人');
   const label = id => local(RULE_LABELS[id]) || choose('an ability','一项能力');

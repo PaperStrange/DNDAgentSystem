@@ -2,14 +2,17 @@
 // No wall-clock timers or provider calls: every action is a replayable transaction.
 import { randomInt } from 'node:crypto';
 import * as rules from './rules.mjs';
-import { CAMPAIGN, MONSTER_DEFINITIONS } from './content.mjs';
+import { CAMPAIGN, CONTENT_REVISION, MONSTER_DEFINITIONS, episodeSummary, getEpisode, reedwakeReplies } from './content.mjs';
 import { campaignRuleError } from '../../public/shared/campaign-messages.mjs';
 
 const copy = value => structuredClone(value);
 const pair = (en, zh) => ({ en, 'zh-CN': zh });
 const fail = (code, en, zh = en) => ({ ok: false, code, err: en, errorKey: code, message: pair(en, zh) });
-export const episodeAt = index => CAMPAIGN.episodes[index];
-const episode = game => episodeAt(game.episodeIndex);
+export const episodeAt = (index, revision) => getEpisode(index, revision);
+// Games saved before the river was widened have no revision field. Resolve
+// every map lookup from the save, including suspended reactions and advances.
+const revisionOf = game => game.contentRevision ?? 1;
+const episode = (game, index = game.episodeIndex) => episodeAt(index, revisionOf(game));
 const at = (a, b) => a.x === b.x && a.y === b.y;
 const distance = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 5;
 const alive = actor => !!actor && !actor.dead && actor.hp > 0;
@@ -34,10 +37,18 @@ function roll(game, expression) {
   return total;
 }
 function log(game, key, args = {}, text = null, privateTo = null) {
-  game.chronicle.push({ id: ++game.logSequence, at: game.worldTimeMinutes, key, args, text, ...(privateTo ? { privateTo } : {}) });
+  const entry = { id: ++game.logSequence, at: game.worldTimeMinutes, key, args, text, ...(privateTo ? { privateTo } : {}) };
+  game.chronicle.push(entry);
+  return entry;
 }
 function ruleEvents(game, result) {
-  for (const event of result?.events || []) log(game, event.key, event.args || {}, event.text || null);
+  for (const event of result?.events || []) {
+    // The rules layer knows the distance. Only the engine knows which square
+    // was actually reached before a reaction, encounter or exhausted budget.
+    const args = event.key === 'rules.move' && event.args.distanceFeet > 0 && result.character?.position
+      ? { ...event.args, to: copy(result.character.position) } : event.args || {};
+    log(game, event.key, args, event.text || null);
+  }
 }
 function applyRule(game, result, actorId) {
   if (!result || result.ok === false) { const code = typeof result?.error === 'string' ? result.error : result?.error?.code || result?.code || 'RULE_REJECTED'; return fail(code, campaignRuleError(code, 'en'), campaignRuleError(code, 'zh-CN')); }
@@ -76,7 +87,7 @@ function advanceTime(game, minutes) {
   reconcile(game, undefined, undefined, rounds);
   for (const actor of playerActors(game)) if (actor.stable && actor.hp === 0 && actor.stableRecoveryAt <= game.worldTimeMinutes) applyRule(game, rules.healCharacter(actor, { amount: 1 }), actor.id);
 }
-function rows(game) { return episode(game).map.rows || episode(game).map.ascii || episode(game).map; }
+function rows(game) { const map = episode(game).map; return map.rows || map.ascii || map; }
 function walkable(game, x, y) {
   const map = rows(game);
   return Number.isInteger(x) && Number.isInteger(y) && y >= 0 && y < map.length && x >= 0 && x < map[y].length && !'#~T'.includes(map[y][x]);
@@ -152,7 +163,7 @@ function newMonster(game, encounter, entry, index) {
   };
 }
 function loadEpisode(game, index) {
-  const chapter = episodeAt(index);
+  const chapter = episode(game, index);
   if (!chapter) throw new Error('Missing campaign episode');
   game.episodeIndex = index; game.phase = 'exploration'; game.turnActorId = null; game.initiative = []; game.round = 0;
   game.reaction = null; game.pendingMove = null; game.encounterId = null; game.initiativeSwapOpen = false; game.initiativeSwapUsed = []; game.initiativeStarted = false;
@@ -163,7 +174,7 @@ function loadEpisode(game, index) {
 }
 export function createCampaignGame({ campaignId, members, narrationLocale = 'en', seed = randomInt(1, 0x7fffffff) }) {
   if (!Array.isArray(members) || members.length < 2 || members.length > 5) throw new Error('Campaigns require 2–5 players');
-  const game = { schema: 1, ruleset: 'srd-5.2.1', campaignId, narrationLocale, episodeIndex: 0, phase: 'exploration',
+  const game = { schema: 1, contentRevision: CONTENT_REVISION, ruleset: 'srd-5.2.1', campaignId, narrationLocale, episodeIndex: 0, phase: 'exploration',
     actors: [], flags: [], decisions: {}, interactions: [], interactionCounts: {}, helpCounts: {}, clearedEncounters: [],
     chronicle: [], logSequence: 0, turnId: 0, round: 0, initiative: [], rngState: seed >>> 0,
     checkAttempts: [], worldTimeMinutes: 0, milestones: [], completedEpisodes: [], privateGoals: {}, supplies: { potion: 2, gold: 0 },
@@ -205,7 +216,7 @@ function finishEpisode(game) {
     const goal = game.privateGoals[actor.id];
     if (goal && predicate(game, goal.predicate, actor.id)) { goal.complete = true; log(game, 'goal.complete', { title: goal.title }, pair('Your private promise has been fulfilled.', '你的私人约定已完成。'), actor.id); }
   }
-  log(game, 'episode.complete', { title: chapter.title }, pair('The road is safe. Gather at the campfire to record your choices and prepare the next journey.', '道路恢复了平静。请在篝火旁记录选择，准备下一段旅程。'));
+  log(game, 'episode.complete', { title: chapter.title, summary: episodeSummary(chapter, game.decisions) }, chapter.outro);
 }
 function checkCombat(game) {
   if (!playerActors(game).some(a => !a.dead)) { game.phase = 'defeat'; game.turnActorId = null; log(game, 'party.defeated', {}, pair('The party has fallen. This chronicle remains in your library.', '队伍已经倒下。这段经历会保存在纪事中。')); return; }
@@ -603,7 +614,9 @@ function actionInner(game, memberId, action) {
     applyEffects(game, me, choice.effects);
     game.interactions.push({ targetId: target.id, choiceId: choice.id, memberId });
     game.interactionCounts[memberId] = (game.interactionCounts[memberId] || 0) + 1;
-    log(game, 'story.choice', { name: target.name }, choice.result || choice.text);
+    const entry = log(game, 'story.choice', { name: target.name, targetId: target.id, choiceId: choice.id }, choice.result || choice.text);
+    const [reply] = reedwakeReplies(game, target.id, choice.id);
+    if (reply) entry.reply = reply.text;
     advanceTime(game, 0.9); return null;
   }
   if (action.type === 'wait') {
@@ -636,7 +649,7 @@ export function advanceCampaign(original) {
   const game = copy(original), chapter = episode(game);
   if (game.phase !== 'camp' || !game.completedEpisodes.includes(chapter.id)) return fail('NOT_AT_MILESTONE', 'Complete the episode and gather at camp first.', '请先完成本章并回到营地。');
   if (game.milestones.includes(chapter.id)) return fail('ALREADY_ADVANCED', 'This milestone is already recorded.', '本次成长已记录。');
-  const next = episodeAt(game.episodeIndex + 1);
+  const next = episode(game, game.episodeIndex + 1);
   if (!next) return fail('CAMPAIGN_COMPLETE', 'The campaign is complete.', '战役已完成。');
   for (const actor of playerActors(game)) {
     if (actor.dead) continue;
@@ -660,10 +673,13 @@ export function removeMember(original, memberId) {
   return { ok: true, game };
 }
 export function snapshotGame(game, memberId) {
-  const chapter = episode(game), me = actorFor(game, memberId), next = episodeAt(game.episodeIndex + 1);
+  const chapter = episode(game), me = actorFor(game, memberId), next = episode(game, game.episodeIndex + 1);
   const map = rows(game);
   return {
-    ruleset: game.ruleset, phase: game.phase, episode: { id: chapter.id, index: game.episodeIndex, level: chapter.level, title: chapter.title, intro: chapter.intro, place: chapter.place || chapter.title },
+    contentRevision: revisionOf(game), ruleset: game.ruleset, phase: game.phase,
+    episode: { id: chapter.id, index: game.episodeIndex, level: chapter.level, title: copy(chapter.title), intro: copy(chapter.intro),
+      place: copy(chapter.place || chapter.location || chapter.title), ...(game.completedEpisodes.includes(chapter.id)
+        ? { outro: copy(chapter.outro), summary: copy(episodeSummary(chapter, game.decisions)) } : {}) },
     map: { width: map[0].length, height: map.length, rows: copy(map), terrainLegend: copy(chapter.terrainLegend), camp: copy(positionOf(chapter.camp || chapter.spawn[0])), exit: copy(positionOf(chapter.exit)) },
     actors: game.actors.filter(a => !a.departed).map(a => ({ id: a.id, kind: a.kind, memberId: a.memberId, name: a.name, classId: a.classId, level: a.level, definitionId: a.definitionId, encounterId: a.encounterId,
       hp: a.hp, maxHp: a.maxHp, ac: a.ac, position: copy(a.position), dead: !!a.dead, stable: !!a.stable, deathSaves: copy(a.deathSaves), downed: a.hp <= 0 && !a.dead, conditions: copy(a.conditions), effects: (a.effects || []).map(e => ({ type: e.type, id: e.id })) })),
