@@ -41,6 +41,19 @@ function modelLibrary(T, invalidate) {
         if (!obj.isMesh) return;
         obj.castShadow = obj.receiveShadow = true;
         obj.frustumCulled = false;
+        // A soft bounce under the hoods and a narrow sunset rim keep the
+        // colored miniatures readable against the blue bank from above.
+        for (const material of [obj.material].flat()) {
+          if (material.name !== 'Pigment') continue;
+          material.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',`
+              float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)),0.0,1.0), 3.5);
+              outgoingLight += diffuseColor.rgb * vec3(.215, .194, .18)
+                + vec3(.31, .142, .046) * rim * max(0.0, normal.y+.28);
+              #include <opaque_fragment>
+            `);
+          };
+        }
       });
       loaded.add(scene);
       return { scene, clone, animations };
@@ -153,6 +166,8 @@ export function createCast(kit, root, lightModels, invalidate) {
         }
       }
       actor.position = position;
+      if (actor.model === 'wickling' && data.dead && !actor.data.dead) actor.extinguish = .72;
+      if (reset || reduced || !data.dead) actor.extinguish = 0;
       actor.data = data;
       if (actor.ember) actor.ember.visible = !!game.supplies?.shared_ember && data.id === (game.me?.id || cast.find(a => a.kind==='player')?.id);
       if (actor.spark) actor.spark.visible = !data.dead;
@@ -230,6 +245,13 @@ export function createCast(kit, root, lightModels, invalidate) {
       if (!actor.traveling) actor.duration -= dt;
       actor.group.rotation.y += shortest(actor.face - actor.group.rotation.y) * (reduced ? 1 : 1-Math.exp(-dt*19));
       animate(actor,pose,dt,reduced);
+      if (actor.model === 'wickling') {
+        actor.extinguish = reduced ? 0 : Math.max(0,(actor.extinguish || 0)-dt);
+        // Let the extinguished spirit settle, then clear the walkable tile.
+        actor.group.visible = !actor.data.dead || actor.extinguish>0;
+        if (actor.data.dead) actor.group.scale.setScalar(Math.min(1,actor.extinguish*3.2));
+        else actor.group.scale.setScalar(1);
+      }
       if (actor.ember?.visible) actor.ember.position.y = .62 + (reduced ? 0 : Math.sin(actor.time * 3) * .08);
     }
   }

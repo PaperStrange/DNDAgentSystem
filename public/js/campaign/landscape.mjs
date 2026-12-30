@@ -353,6 +353,27 @@ export function landscape(kit,root,game,low,cutaways) {
       detail.stamp('rock',choose(greys),x+rng(),r*.08,z+rng(),r,r*.43,r*.72,0,rng()*4,.12);
     }
   }
+  if (crossing) {
+    // Dense pockets of rushes frame the campsite and break the bank line.
+    // Keep playable centers and the approaches to both bridges unobstructed.
+    const rand = randomStream(1471);
+    for (const [x,z,rise] of [[.71,8.4,1],[1.8,12.47,.63],[3.1,12.52,.54],[6.48,12.33,.57],
+        [7.8,11.72,1],[8.83,11.29,1.3],[8.04,7.21,1.12],[11.92,6.8,1.15],[13.12,8.29,1.4],
+        [9.24,3.68,1.36],[14.9,1.7,1.21],[14.9,11.3,1.16]]) {
+      for (let n=0;n<26;n++) {
+        const a=rand()*6.283,r=rand()*.54,dx=Math.cos(a),dz=Math.sin(a);
+        const xx=x+dx*r,zz=z+dz*r,h=rise*(.3+rand()*.69);
+        if (wet(Math.floor(xx),Math.floor(zz))) continue;
+        for (const dir of [-1,1]) {
+          detail.stamp('reed',dir===1?'#829448':'#426e53',xx+.043*dir,h*.36,zz,.042,h,.022,dz*.56,a,dir*.43);
+        }
+        if (n%3 === 0) {
+          detail.stamp('post','#889260',xx,h*.5,zz,.009,h,.009);
+          detail.stamp('flower',n%2?'#e6b070':'#f5d692',xx,h,zz,.037,h*.18,.036,.12,a,.21);
+        }
+      }
+    }
+  }
   detail.flush(); rocks.flush(); shore.flush();
   const pinewood = batch(terrain,{cast:false});
   const foliages = ['#24474a','#294e4d','#395c48','#23504a','#354e57'];
@@ -383,19 +404,29 @@ export function landscape(kit,root,game,low,cutaways) {
   // leaves and drooping water shoots. These are cut away in front of heroes.
   function willow(x,z,size) {
     const node = group(root,x,0,z);
+    const flecks = randomStream(Math.floor(x*1433+z*771));
     const timber = batch(node), leaf=batch(node,{cast:false});
     const h=size;
     shadow(node,0,0,h*1.65,h*1.12,.74);
     timber.stamp('post','#674a47',.07,h*.35,0,h*.067,h*.8,h*.055,.13,0,-.13);
     timber.stamp('post','#49363a',-.14,.27,.02,h*.067,.75,h*.067,-.05,.2,-.39);
-    const tones=['#365946','#4c7047','#68804b','#54834f','#81904e','#859755'];
+    const tones=['#2b5147','#3c694a','#617a45','#477748','#778843','#859755'];
     for(let j=0;j<7;j++) {
       const a=j*2.4, r=(.16+rng()*.18)*h, xx=Math.sin(a)*r,zz=Math.cos(a)*r;
       const yy=h*(.58+rng()*.41);
       timber.stamp('post','#614537',xx*.46,yy*.74,zz*.46,.09,h*.54,.11,.83*Math.cos(a),0,-.88*Math.sin(a));
       for(let k=0;k<5;k++) {
         const w=h*(.119+rng()*.12);
-        leaf.stamp('crown',choose(tones),xx+rng()*.6-.3,yy+rng()*.32,zz+rng()*.6-.3,w,w*.68,w*1.03,.28,rng()*6,.08);
+        const tone=choose(tones),cx=xx+rng()*.6-.3,cy=yy+rng()*.32,cz=zz+rng()*.6-.3;
+        leaf.stamp('crown',tone,cx,cy,cz,w,w*.68,w*1.03,.28,rng()*6,.08);
+        // Small sprays follow the crown's surface, lighter at the top.
+        for (let i=0;i<(lowPower?9:15);i++) {
+          const angle=flecks()*Math.PI*2, rise=flecks()*1.52-.75;
+          const radius=w*.84*Math.cos(rise), f=w*(.13+.18*flecks());
+          const tip=rise<-.37?'#2e4f43':rise>.49?'#98a653':tone;
+          leaf.stamp('flower',tip,cx+Math.sin(angle)*radius,cy+w*.61*Math.sin(rise),cz+Math.cos(angle)*radius,
+            f*.74,f*.53,f,.53,angle,.21);
+        }
       }
       for(let f=0;f<(lowPower?7:12);f++) {
         const theta = a+rng()*2-1, b=xx+Math.sin(theta)*h*.154,d=zz+Math.cos(theta)*h*.154;
@@ -404,6 +435,8 @@ export function landscape(kit,root,game,low,cutaways) {
         for(let u=0;u<5;u++) {
           const l=u/5;
           leaf.stamp('flower',tint,b+l*.045,yy-l*len,d+Math.sin(l*4)*.039,.057*(1-l*.65),len*.21,.046,.18,rng()*3,.15);
+          if (u>0) leaf.stamp('flower',u===4?'#94a048':tint,b+(u%2?.067:-.051),yy-l*len,d,
+            .035,.085+len*.065,.035,.21,theta,u%2?.48:-.52);
         }
       }
     }
