@@ -1,5 +1,9 @@
 # Actual play comparison
 
+See the [v3 Reedwake captures and videos](reedwake/) for the current 3D crossing and live four-way comparison.
+
+## Archived v2 comparison
+
 These are real browser captures of the original campaign, using isolated test accounts. They are separate from the [aspirational art concept](../concepts/reedwake-direction.png).
 
 | View | Before | Current pixel mode | Current tabletop mode |

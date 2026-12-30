@@ -4,6 +4,10 @@ Bring a ferry home at dusk. Ask Oru who should keep the oil, carry the ember acr
 
 This is the **v3 Reedwake branch** on [draft PR #3](https://github.com/PaperStrange/DNDAgentSystem/pull/3), built on the separate v2 branch. See the [showcase plan](docs/plans/reedwake-showcase.md) and [implementation record](docs/reconstruction/implementation-status.md).
 
+[![Rowan, Pip and Mira beside the fire at the playable crossing](docs/design/evidence/reedwake/campfire.webp)](docs/design/evidence/reedwake/)
+
+[Watch the crossing](docs/design/evidence/reedwake/gameplay.mp4) · [Watch four views share one encounter](docs/design/evidence/reedwake/four-views.mp4) · [See the gameplay captures and checks](docs/design/evidence/reedwake/)
+
 ## Run locally
 
 Use **Node 22.13 or newer** with built-in SQLite. From the v3 checkout, run these commands.
