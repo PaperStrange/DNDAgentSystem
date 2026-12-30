@@ -1,8 +1,8 @@
 # Reedwake v3 resumption record
 
-Work continues on `codex/lantern-road-v3-reedwake`, stacked on [v2](https://github.com/PaperStrange/DNDAgentSystem/pull/2) at `a3044395c12b6f9a9a6ffcb1454c51bcb88118c0`. Keep the original branches and both prior PRs intact. See the [milestone plan](../plans/reedwake-showcase.md).
+The showcase lives on `codex/lantern-road-v3-reedwake`, stacked on [v2](https://github.com/PaperStrange/DNDAgentSystem/pull/2) at `a3044395c12b6f9a9a6ffcb1454c51bcb88118c0`. Keep the original branches and both prior PRs intact. See the [milestone plan](../plans/reedwake-showcase.md).
 
-## In progress · [draft PR #3](https://github.com/PaperStrange/DNDAgentSystem/pull/3)
+## Ready for review · [draft PR #3](https://github.com/PaperStrange/DNDAgentSystem/pull/3)
 
 Check [automatic recovery](reedwake-backup.md) first. Compare the worktree, `refs/reedwake/last`, and `codex/lantern-road-v3-recovery` before editing. Run `npm run backup:watch` during each work session. The first remote snapshot, `e47b30e`, was restored in a fresh checkout and passed Git integrity checks and the recovery drill.
 
@@ -12,7 +12,11 @@ The optional authored NPC selector and provider-isolation checks landed in `64eb
 
 Checkpoint `87f6476` fixes Play again, recovers a lost solo response without repeating the command, handles Champion free movement and caches fixed terrain on emulated WebGL. The new solo browser checks reached camp with the service worker and audio active, lost and recovered a restart response, switched styles, forced context loss and performed a keyboard move in SVG. The full three-account journey passed all four chapters in English and Chinese with 359 commands including the Champion's extra move, eight responses and nine rests. Its hosted checkout was a signed fixture. All six CI jobs passed on 87f6476. Checkpoint 6443608 adds the recovery tool and c23ac13 adds lower-angle zoom, water reflections, crew lighting and a lighter vector renderer.
 
-Current verification is recorded under test-results/showcase-motion, test-results/campaign-ui and test-results/presentation. Re-run with `DND_RECORD_SHOWCASE=1 DND_SHOWCASE_DIR=test-results/showcase-motion npm run test:showcase` for the recording and `DND_CAMPAIGN_UI_SCOPE=presentation DND_CAMPAIGN_SHOTS_DIR=test-results/presentation npm run test:campaign-browser` for the new three-style replica and rejoin assertions. Finish any failing checks, publish only sanitized gameplay evidence, update the verification record and confirm CI on the PR tip. Use `npm run showcase` to opt into both temporary previews locally. Do not leave that server running.
+The implementation and local verification of the [showcase milestone](../plans/reedwake-showcase.md) are complete. The [playthrough and four-panel recording](../design/evidence/reedwake/) show the actual game. See the [verification record](../reconstruction/implementation-status.md), [checks on the draft PR](https://github.com/PaperStrange/DNDAgentSystem/pull/3/checks) and the human review notes in the gallery. Leave the PR in draft for the owner. Visual acceptance, first-play pacing and native device frame rates remain unmeasured.
+
+At `dc8da22`, all six [hosted checks](https://github.com/PaperStrange/DNDAgentSystem/actions/runs/52803076794) passed, including the new three-presentation reconnect check. The interrupted working copy was saved automatically to `1abe3d4`. On resumption a fresh GitHub fetch passed Git integrity checks, byte comparison and all eight then-current backup tests. `b79efa1` includes those edits, anchors sync times to the session start and tests network latency. The complete local run passed 469 tests. The reviewed captures and videos belong to the product history. Preserve them when restoring.
+
+To repeat a focused browser check, run `DND_RECORD_SHOWCASE=1 DND_SHOWCASE_DIR=test-results/showcase-motion npm run test:showcase` or `DND_CAMPAIGN_UI_SCOPE=presentation DND_CAMPAIGN_SHOTS_DIR=test-results/presentation npm run test:campaign-browser`. Use `npm run showcase` to opt into both temporary previews locally. Do not leave that server running.
 
 ## Recovery
 
