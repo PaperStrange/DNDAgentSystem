@@ -156,3 +156,21 @@ test('stopping an active watcher flushes the latest working copy exactly once',t
   assert.equal(git('show','origin/'+recovery+':README.md'),'last edits before closing');
   assert.equal(git('rev-parse','origin/'+recovery),git('rev-parse','refs/reedwake/last'));
 });
+
+test('network time is included in each ten-minute backup interval',t=>{
+  t.mock.timers.enable({apis:['Date','setInterval'],now:0});
+  const synced=[];
+  const stop=watch({
+    save(_, {publish}) {
+      if (publish) {
+        synced.push(Date.now());
+        t.mock.timers.setTime(Date.now()+2_000);
+      }
+      return {changed:false,skipped:[]};
+    },
+    log() {},
+  });
+  for (let i=1;i<=40;i++) t.mock.timers.tick(i*30_000-Date.now());
+  assert.deepEqual(synced,[0,600_000,1_200_000]);
+  stop();
+});

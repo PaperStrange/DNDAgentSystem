@@ -143,13 +143,16 @@ function report(result) {
 }
 export function watch({ save = checkpoint, log = report } = {}) {
   const start = Date.now();
-  let synced = null;
+  const period = 10 * 60_000;
+  let nextSync = start;
   let stopped = false;
   function tick(final = false) {
     try {
-      const publish = final || synced === null || Date.now()-synced >= 10*60000;
+      const publish = final || Date.now() >= nextSync;
       const result = save(process.cwd(), {publish});
-      if (publish) synced = Date.now();
+      // Anchor to the start so network latency doesn't cost an extra 30s
+      // each time. A failed sync stays due on the very next local tick.
+      if (publish) nextSync = start + (Math.floor((Date.now() - start) / period) + 1) * period;
       if (publish || result.changed || result.skipped.length) log(result);
     } catch(error) {
       console.error('Snapshot incomplete.',error.message.split('\n')[0]);
@@ -162,11 +165,11 @@ export function watch({ save = checkpoint, log = report } = {}) {
       }
     }
   }
-  tick();
   const timer = setInterval(()=>{
     if (Date.now()-start >= 5*3600000) return stop();
     tick();
   },30000);
+  tick();
   function stop() {
     if (stopped) return;
     stopped = true;
