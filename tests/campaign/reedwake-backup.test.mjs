@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, symlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {checkpoint, recovery, source} from '../../tools/reedwake-backup.mjs';
+import {checkpoint, recovery, source, watch} from '../../tools/reedwake-backup.mjs';
 
 function fixture(t) {
   const dir=mkdtempSync(join(tmpdir(),'checkpoint-test-'));
@@ -101,4 +101,58 @@ test('password autocomplete labels do not suppress a valid interface edit',t=>{
   const result = checkpoint(root);
   assert.deepEqual(result.skipped,[]);
   assert.equal(git('show',result.sha+':tools/showcase-auth.mjs'),source);
+});
+
+test('art sources, comparison controls and campaign entry point survive a work interruption',t=>{
+  const {root,write,git}=fixture(t);
+  for (const dir of ['tools/reedwake','public/js/art-lab','public/css','server']) {
+    mkdirSync(join(root,dir),{recursive:true});
+  }
+  const files=['tools/reedwake/faces.py','public/js/campaign-art.mjs','public/js/campaign-tabletop.mjs',
+    'public/art-lab.html','public/css/art-lab.css','public/js/art-lab/app.mjs','server/index.mjs'];
+  for (const file of [...files,'tools/reedwake/scene.blend','tools/reedwake/local.json','server/config.mjs']) {
+    write(file,'unfinished '+file);
+  }
+  const {sha}=checkpoint(root);
+  assert.deepEqual(git('diff','--name-only','HEAD',sha).split('\n'),files.sort());
+  for (const file of files) assert.equal(git('show',sha+':'+file),'unfinished '+file);
+});
+
+test('automatic backup runs immediately, every 30 seconds locally and every ten minutes remotely, then stops',t=>{
+  t.mock.timers.enable({apis:['Date','setInterval'],now:0});
+  const calls=[];
+  const stop=watch({
+    save(_, {publish}) {
+      calls.push([Date.now(),publish]);
+      return {changed:false,skipped:[]};
+    },
+    log() {},
+  });
+  assert.deepEqual(calls,[[0,true]]);
+  t.mock.timers.tick(30_000);
+  assert.deepEqual(calls.at(-1),[30_000,false]);
+  for (let i=2;i<=600;i++) t.mock.timers.tick(30_000);
+  assert.equal(calls.length,601);
+  assert.deepEqual(calls.filter(([,publish])=>publish).map(([time])=>time),
+    Array.from({length:31},(_,i)=>i*600_000));
+  t.mock.timers.tick(60_000);
+  stop();
+  assert.equal(calls.length,601);
+});
+
+test('stopping an active watcher flushes the latest working copy exactly once',t=>{
+  t.mock.timers.enable({apis:['Date','setInterval']});
+  const {root,write,git}=fixture(t);
+  const stop=watch({save:(_,options)=>checkpoint(root,options),log() {}});
+  write('README.md','first interval');
+  t.mock.timers.tick(30_000);
+  assert.equal(git('show','refs/reedwake/last:README.md'),'first interval');
+  assert.equal(git('show','origin/'+recovery+':README.md'),'baseline');
+  write('README.md','last edits before closing');
+  stop();
+  write('README.md','outside the session');
+  t.mock.timers.tick(600_000);
+  stop();
+  assert.equal(git('show','origin/'+recovery+':README.md'),'last edits before closing');
+  assert.equal(git('rev-parse','origin/'+recovery),git('rev-parse','refs/reedwake/last'));
 });
