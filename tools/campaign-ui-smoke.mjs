@@ -183,7 +183,7 @@ try {
     assert.equal(await host.locator('#action-target').inputValue(), targetId);
     assert.deepEqual(errors, [], 'No browser runtime errors');
     await writeFile(join(artifacts, 'result.json'), JSON.stringify({ passed: true, scope: 'presentation', completedAt: new Date().toISOString(), elapsedSeconds: Math.round((Date.now() - startedAt) / 1000), presentationModes: ['pixel', 'tabletop', 'diorama'], liveReplicaAfterReconnect: true, localPresentationIsolation: true, realKeyboardMoves: 2, zoomedPointerMoves: 2, explorationEndTurnHidden: true }, null, 2));
-    for (const context of contexts) await context.tracing.stop(); console.log('Campaign presentation checks passed: scoped local preference, keyboard focus/movement, contextual controls and accessible two-mode views.');
+    for (const context of contexts) await context.tracing.stop(); console.log('Campaign presentation checks passed: scoped local preference, keyboard focus/movement, contextual controls and three simultaneous styles and 3D reconnect.');
   } else {
   const coverage = await journey.run(); assert(coverage.reactions > 0, 'A real reaction/initiative decision must be exercised'); assert(coverage.rests > 0, 'Real rests must be exercised');
   await host.setViewportSize({ width: 320, height: 568 }); await capture(host, 'completed-small-mobile'); await host.setViewportSize({ width: 1280, height: 800 });
