@@ -93,7 +93,7 @@ export function woodcuts(kit, animations, pickables, SVGObject) {
     const hair=({fighter:'#593138',rogue:'#79392a',cleric:'#ffe9a4',keeper:'#d4c8c4',mender:'#472532'})[preset] || '#5b3936';
     const skin=({fighter:'#edac81',rogue:'#ffc08e',cleric:'#ffdab0',keeper:'#daad83',mender:'#c9815b'})[preset] || '#efb388';
     const leather='#562e2a', gold='#e8ae4f';
-    const facet=(c,x,y,z,sx,sy,sz)=>mesh(g,'IcosahedronGeometry',[1,0],c,x,y,z,[sx,sy,sz]);
+    const facet=(c,x,y,z,sx,sy,sz)=>mesh(g,software && sx<.1?'OctahedronGeometry':'IcosahedronGeometry',[1,0],c,x,y,z,[sx,sy,sz]);
     if(software) {
       const contact=mesh(g,'CircleGeometry',[1,10],bright('#473239'),0,.014,0,[.397,.27,1]);
       contact.rotation.x=-Math.PI/2;
