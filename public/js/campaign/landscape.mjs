@@ -99,13 +99,13 @@ function banks(kit,root,game,wet,padding) {
   surface.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   surface.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   surface.computeVertexNormals();
-  const mat=own(new T.MeshStandardMaterial({ map:groundTexture(kit,game,padding), vertexColors:true, roughness:.91, side:T.DoubleSide }));
+  const mat=own(new T.MeshLambertMaterial({ map:groundTexture(kit,game,padding), vertexColors:true, side:T.DoubleSide }));
   const ground = part(root,surface,mat,0,0,0);
   ground.castShadow=false;
 }
 
 export function landscape(kit,root,game,low,cutaways) {
-  const { THREE:T,software,box,group,batch,bright,shadow,stone }=kit;
+  const { software,lowPower,box,group,batch,bright,shadow,stone }=kit;
   const {rows,width,height}=game.map;
   const crossing = game.episode.id === 'crossing-light';
   const rng=randomStream(17217), choose=list=>list[Math.floor(rng()*list.length)];
@@ -123,7 +123,7 @@ export function landscape(kit,root,game,low,cutaways) {
   const grass=['#618152','#4d7353','#728344','#6e934d','#536d42','#89985a','#bac260'];
   const greys=['#746f7b','#7a7d87','#646571','#aca08e','#696676'];
   function tuft(x,z,scale,reeds) {
-    for(let i=0;i<4;i++) {
+    for(let i=0;i<(lowPower?3:4);i++) {
       const h=(.08+rng()*.17)*scale,rx=(rng()-.5)*.91,rz=(rng()-.5)*.96;
       const sx=x+(rng()-.5)*.16,sz=z+(rng()-.5)*.17;
       detail.stamp('reed',choose(grass),sx,h*.41,sz,.035*scale,h,.022*scale,rx,rng()*3.14,rz);
@@ -172,10 +172,10 @@ export function landscape(kit,root,game,low,cutaways) {
       }
     }
     if (wall) {
-      const n=out?1:3;
+      const n=out?0:2;
       for(let i=0;i<n;i++) {
         const r=.25+rng()*.44, xx=X+rng()*.54-.27,zz=Z+rng()*.54-.27;
-        const high=out?.29:z===height-1?.19:.32;
+        const high=z===height-1?.07:.31;
         rocks.stamp('rock',choose(greys),xx,high*.65,zz,r,r*.53+high*.4,r*.76,.21,rng()*6,.34);
         if(i===0 || rng()<.33)rocks.stamp('rock',choose(grass),xx,high*.89+r*.38,zz,r*.93,r*.24,r*.77,.04,rng()*4,.12);
       }
@@ -199,7 +199,7 @@ export function landscape(kit,root,game,low,cutaways) {
   function pine(x,z,h,y=0) {
     pinewood.stamp('post','#59453f',x,y+h*.32,z,h*.047,h*.62,h*.047,0,rng(),.03);
     const r=h*(.172+rng()*.083);
-    for(let i=0;i<4;i++) {
+    for(let i=0;i<(lowPower?3:4);i++) {
       const d=r*(1-i*.185);
       pinewood.stamp('pine',i===3?'#4d7163':choose(foliages),x,y+h*(.37+i*.16),z,d,h*.45,d,.02,rng()*5,.015);
     }
@@ -207,16 +207,16 @@ export function landscape(kit,root,game,low,cutaways) {
   for(let i=0;i<185;i++) {
     const x=-6+rng()*(width+12), z=-6+rng()*(height+12);
     if(x>-.6 && x<width+.6 && z>-.6 && z<height+.9 || wet(x,z))continue;
-    if(crossing && z>11 && x<10 && x>=.5)continue;
+    if(crossing && z>11 && x<10 && x>=-4)continue;
     pine(x,z,1.57+rng()*4.6);
   }
-  for(let i=0;i<112;i++) {
+  for(let i=0;i<(lowPower?46:88);i++) {
     const angle=rng()*2*Math.PI,r=17+rng()*25;
     const x=width/2+Math.cos(angle)*r,z=height/2+Math.sin(angle)*r;
-    if (Math.abs(x-11)<3.5 && z<0)continue;
+    if (Math.abs(x-11)<3.5 && z<0 || z>12 && x<10 && x>-6)continue;
     const heightScale=1+rng()*(r-11)*.31;
     pinewood.stamp('crown',choose(['#395064','#45556d','#545771','#68617b']),x,-1,z,5+rng()*5,heightScale,6,.08,rng()*3,.06);
-    for(let n=0;n<6;n++)pine(x+rng()*5-2,z+rng()*4-2,1+rng()*4,heightScale*.72-1.1);
+    for(let n=0;n<(lowPower?1:3);n++)pine(x+rng()*5-2,z+rng()*4-2,1+rng()*4,heightScale*.72-1.1);
   }
   pinewood.flush();
   // Sweep the banks with overhanging willow branches, clumps of bright
@@ -237,7 +237,7 @@ export function landscape(kit,root,game,low,cutaways) {
         const w=h*(.119+rng()*.12);
         leaf.stamp('crown',choose(tones),xx+rng()*.6-.3,yy+rng()*.32,zz+rng()*.6-.3,w,w*.68,w*1.03,.28,rng()*6,.08);
       }
-      for(let f=0;f<14;f++) {
+      for(let f=0;f<(lowPower?7:12);f++) {
         const theta = a+rng()*2-1, b=xx+Math.sin(theta)*h*.154,d=zz+Math.cos(theta)*h*.154;
         const len = (.09+rng()*.4)*h;
         const tint=choose(tones);
@@ -251,7 +251,7 @@ export function landscape(kit,root,game,low,cutaways) {
     cutaways.push({node, radius:h*.54, height:h*1.19});
   }
   if (crossing) {
-    for (const [x,z,s] of [[.3,9.9,4.6],[.4,2.3,3.3],[2.25,5.64,3.55],[8.16,2.4,3.6],[15.68,8.48,3.55],[20.4,1.3,4],[20.5,11.4,3.7],[7.94,12.98,3.85]]) willow(x,z,s);
+    for (const [x,z,s] of [[.3,9.9,4.6],[.4,2.3,3.3],[2.25,5.64,3.55],[8.16,2.4,3.6],[15.68,8.48,3.55],[20.4,1.3,4],[20.5,11.4,3.7],[8.57,13.91,2.31]]) willow(x,z,s);
   } else {
     for(let x=0;x<width;x+=4)willow(x+.42,.37,2.7+rng()*1.36);
   }

@@ -1,5 +1,5 @@
 import { reedwakePreview } from '../../shared/reedwake.mjs';
-import { newMoments } from './moments.mjs';
+import { newMoments, mooring } from './moments.mjs';
 import { viewCamera } from './view-camera.mjs';
 import { sculpt } from './sculpt.mjs';
 import { createCast } from './cast.mjs';
@@ -48,7 +48,7 @@ let serial=0;
 export function dioramaMap(initialGame, initialOptions={}) {
   let options={...initialOptions}, game=getGame(initialGame,options);
   let disposed=false, readyState=false, error=null, frame=null, renderCount=0;
-  let software=false, renderer, T, rig, stage, lastRenderedVersion=null;
+  let software=false, lowPower=false, renderer, T, rig, stage, lastRenderedVersion=null;
   let lastFrame=0, elapsed=0, w=640, h=480, suspended=false, quality=1, frameCost=0, measured=0;
   const id=++serial;
   const motion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -80,7 +80,7 @@ export function dioramaMap(initialGame, initialOptions={}) {
     id, ready:readyState,renderer:software?'svg-three':'webgl-three',error,renderCount,lastRenderedVersion,
     snapshotVersion:version(),episodeId:game.episode.id,phase:game.phase,stage:options.stage||'play',
     turnActorId:game.turn?.actorId||null, webglVersion:renderer?.getContext?.()?.getParameter?.(T?renderer.getContext().VERSION:0)||null,
-    camera:rig?.state(), quality, drawCalls:renderer?.info?.render?.calls, triangles:renderer?.info?.render?.triangles,
+    camera:rig?.state(), quality, lowPower, drawCalls:renderer?.info?.render?.calls, triangles:renderer?.info?.render?.triangles,
     actors:stage?.cast.positions()||[], crossing:stage?.landing.diagnostics(), models:stage?.cast.diagnostics(),
   });
   function describe(p) {
@@ -97,21 +97,22 @@ export function dioramaMap(initialGame, initialOptions={}) {
     stage?.guide.sync(game,options,cursor,targetId);invalidate();
   }
   function construct() {
-    const kit=sculpt(T,software), scene=new T.Scene(), targets=[], animations=[];
+    const kit=sculpt(T,software,lowPower), scene=new T.Scene(), targets=[], animations=[];
     const low=woodcuts(kit,animations,targets);
-    const sun=new T.DirectionalLight('#ffd1a4',software?.88:2.12);
+    const sun=new T.DirectionalLight('#ffba79',software?.88:1.72);
     const middle=game.map.width/2, front=game.map.height/2;
     sun.position.set(middle+7.4,13,front-10.81);
     sun.target.position.set(middle,0,front);
     if (!software) {
-      scene.fog=new T.Fog('#8b80a2',19,48);
+      scene.fog=new T.Fog('#736791',16,42);
       sun.castShadow=true;
-      sun.shadow.mapSize.set(1024,1024);
+      const size=lowPower?512:1024;
+      sun.shadow.mapSize.set(size,size);
       Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:.2,far:49});
       sun.shadow.normalBias=.021;sun.shadow.bias=-.0003;
       sun.shadow.camera.updateProjectionMatrix();
-      scene.add(new T.HemisphereLight('#bbceff','#b87971',1.38));
-      const fill=new T.DirectionalLight('#bbd6ff',1.02);fill.position.set(-5,7,8);scene.add(fill);
+      scene.add(new T.HemisphereLight('#a8bdff','#a96c7b',1.09));
+      const fill=new T.DirectionalLight('#98b7ff',.92);fill.position.set(-5,7,8);scene.add(fill);
     } else {
       scene.background=new T.Color('#22384e');
       scene.add(new T.AmbientLight('#dae2ff',.85));
@@ -131,6 +132,10 @@ export function dioramaMap(initialGame, initialOptions={}) {
   function sync(previous,reset) {
     const still=motion?.matches;
     const {events,arrival}=reset?{events:[],arrival:false}:newMoments(previous,game);
+    if(arrival && !options.overview && options.stage==='play' && game.phase==='exploration'){
+      const landing=mooring(game.map.rows,true);
+      if(landing)rig.center({x:landing.x+Math.min(2.6,w/520),y:landing.y-Math.min(2.4,h/375)});
+    }
     stage.landing.sync(game,reset || still || (!arrival && !stage.landing.diagnostics().ferry && game.objectives?.every(o=>o.complete)));
     stage.cast.sync(game,options,events,reset,still);
     stage.guide.sync(game,options,cursor,targetId);
@@ -140,7 +145,8 @@ export function dioramaMap(initialGame, initialOptions={}) {
     if(!renderer || disposed)return;
     const rect=viewport.getBoundingClientRect();
     w=Math.max(1,Math.round(rect.width || w));h=Math.max(1,Math.round(rect.height || h));
-    renderer.setPixelRatio?.(Math.max(.55,Math.min(devicePixelRatio||1,1.65,Math.sqrt(2100000/(w*h)))*quality));
+    const pixels=lowPower?(motion?.matches?1152000:480000):2100000;
+    renderer.setPixelRatio?.(Math.max(.45,Math.min(devicePixelRatio||1,1.65,Math.sqrt(pixels/(w*h)))*quality));
     renderer.setSize(w,h,false);
     rig?.resize(w,h);invalidate();
   }
@@ -163,7 +169,11 @@ export function dioramaMap(initialGame, initialOptions={}) {
         else if(kind==='float')node.position.y=Math.sin(elapsed*2)*.06;
       }
       stage.guide.tick(heads);
-      if(!software && heads.length && renderCount%3===0)renderer.shadowMap.needsUpdate=true;
+      if(!software && heads.length && (still || renderCount%(lowPower?12:3)===0))renderer.shadowMap.needsUpdate=true;
+      if (scene.fog) {
+        scene.fog.near=playing(options)?16:6.8;
+        scene.fog.far=playing(options)?42:29;
+      }
       renderer.render(scene,rig.active);
       renderCount++;lastRenderedVersion=version();
       if(!readyState){readyState=true;note();}
@@ -225,13 +235,20 @@ export function dioramaMap(initialGame, initialOptions={}) {
     });
     let context;
     const gpu=document.createElement('canvas');
-    if(!forceSoftware)try{context=gpu.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});}catch{}
+    if(!forceSoftware)try{
+      const probe=document.createElement('canvas').getContext('webgl2');
+      const debug=probe?.getExtension('WEBGL_debug_renderer_info');
+      lowPower=!!(debug && /swiftshader|llvmpipe|software rasterizer/i.test(probe.getParameter(debug.UNMASKED_RENDERER_WEBGL))) ||
+        (navigator.deviceMemory||8)<=3 || (navigator.hardwareConcurrency||8)<=3;
+      probe?.getExtension('WEBGL_lose_context')?.loseContext();
+      context=gpu.getContext('webgl2',{antialias:!lowPower,alpha:false,powerPreference:'high-performance'});
+    }catch{}
     if(context) {
-      renderer=new T.WebGLRenderer({canvas:gpu,context,antialias:true,alpha:false,powerPreference:'high-performance'});
+      renderer=new T.WebGLRenderer({canvas:gpu,context,antialias:!lowPower,alpha:false,powerPreference:'high-performance'});
       renderer.outputColorSpace=T.SRGBColorSpace;
       renderer.toneMapping=T.ACESFilmicToneMapping;
       renderer.toneMappingExposure=1.07;
-      renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFShadowMap;
+      renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=lowPower?T.BasicShadowMap:T.PCFShadowMap;
       gpu.addEventListener('webglcontextlost',lost);
     } else {
       software=true;
@@ -250,7 +267,7 @@ export function dioramaMap(initialGame, initialOptions={}) {
     draw(performance.now());
     return !error;
   }
-  const onActivity=()=>{lastFrame=0;invalidate();};
+  const onActivity=()=>{lastFrame=0;size();invalidate();};
   motion?.addEventListener('change',onActivity);
   document.addEventListener('visibilitychange',onActivity);
   const ready=start().catch(cause=>{failure(cause);return !error;});

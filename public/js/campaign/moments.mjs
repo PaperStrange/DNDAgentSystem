@@ -41,3 +41,15 @@ export function committedSteps(events, actorId, start, end, rows) {
 }
 
 export const stepSeconds = .16;
+
+// Find a real continuous mooring, even when an old save has the narrow
+// channel. The two-cell ferry cannot sit across a bridge or on the bank.
+export function mooring(rows, arrived = false) {
+  const top = arrived ? rows.length - 3 : 1;
+  const depth = arrived ? 2 : 3;
+  const channel = rows.slice(top,top+depth);
+  if (channel.length !== depth) return null;
+  const xs = Array.from(channel[0], (_,x) => x).filter(x=>channel.every(row=>row[x]==='~'));
+  if (!xs.length) return null;
+  return { x:xs[Math.floor(xs.length/2)], y:top, depth };
+}

@@ -1,7 +1,7 @@
 // Small construction kit for the original village, boats and woodland.
 // Unit geometry is shared across the whole scene. Large landscape batches
 // store only per-instance transforms and colors, never one mesh per leaf.
-export function sculpt(T, software) {
+export function sculpt(T, software,lowPower=false) {
   const geometries = new Map(), materials = new Map(), owned = new Set();
   const own = obj => { owned.add(obj); return obj; };
   function geometry(type, ...args) {
@@ -20,7 +20,7 @@ export function sculpt(T, software) {
     if (color?.isMaterial) return color;
     const key = color + JSON.stringify(extra);
     if (!materials.has(key)) {
-      const mat = software ? new T.MeshLambertMaterial({ color, flatShading: true }) :
+      const mat = software || lowPower ? new T.MeshLambertMaterial({ color, flatShading: true, ...extra }) :
         new T.MeshStandardMaterial({ color, roughness: .86, flatShading: true, ...extra });
       materials.set(key, own(mat));
     }
@@ -167,7 +167,7 @@ export function sculpt(T, software) {
     for (const obj of owned) obj.dispose?.();
     owned.clear(); materials.clear(); geometries.clear(); blobs.clear();
   }
-  return { THREE:T, software, own, geometry, material, bright, part, mesh, box, sphere, cylinder, cone, stone, group, strut, halo, shadow, texture, batch, pack, dispose };
+  return { THREE:T, software, lowPower, own, geometry, material, bright, part, mesh, box, sphere, cylinder, cone, stone, group, strut, halo, shadow, texture, batch, pack, dispose };
 }
 
 export function randomStream(seed) {

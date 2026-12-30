@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { committedSteps, crossingState, newMoments } from '../../public/js/campaign/moments.mjs';
+import { committedSteps, crossingState, mooring, newMoments } from '../../public/js/campaign/moments.mjs';
+import { getEpisode } from '../../server/campaign/content.mjs';
 import { soundCues, soundPreferences } from '../../public/js/campaign/audio.mjs';
 import { reedwakePreview } from '../../public/shared/reedwake.mjs';
 
@@ -10,6 +11,18 @@ const fixture = () => {
   game.objectives = ['p0-promise','p0-clear','p0-light','p0-carry'].map(id => ({ id, complete:true }));
   return game;
 };
+test('both boats occupy water in each map revision and a dry map has no berth', () => {
+  for(const revision of [1,2]){
+    const rows=getEpisode(0,revision).map;
+    const start=mooring(rows), end=mooring(rows,true);
+    for(const {x,y,depth} of [start,end]){
+      for(let i=0;i<depth;i++)assert.equal(rows[y+i][x],'~');
+    }
+    assert.ok(start.y+start.depth<end.y);
+    if(revision===1)assert.equal(start.x,end.x);
+    assert.equal(mooring(rows.map(row=>row.replaceAll('~','.'))),null);
+  }
+});
 test('the ferry requires all four goals, including when the encounter ends last', () => {
   assert.equal(crossingState(reedwakePreview()).ferry, false);
   for (const goal of fixture().objectives) {

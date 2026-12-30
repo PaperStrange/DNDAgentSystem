@@ -1,4 +1,4 @@
-import { crossingState } from './moments.mjs';
+import { crossingState, mooring } from './moments.mjs';
 import { estuary } from './estuary.mjs';
 import { landscape } from './landscape.mjs';
 import { randomStream } from './sculpt.mjs';
@@ -19,9 +19,9 @@ export function createLanding(kit,scene,game,low,animations,targets) {
   const wick=bright('#ffce66'), candle=bright('#fff1a8'), orange=bright('#ff8124');
   const camp=game.map.camp?.position||game.map.camp, exit=game.map.exit?.position||game.map.exit;
   const lampPoint=new T.Vector3(), ferryPoint=new T.Vector3();
-  let lantern, beam, skiff, openJar, lockedJar, ferryTime=0, ferryMoving=false, beaconTurn=0;
-  let last=null, fireLight=null, lampLight=null, headLight=null, litHouse=null, beaconGlow, seaLantern;
-  const pools=[];
+  const berth = mooring(rows,true), north = mooring(rows);
+  let lantern, beam, skiff, ferry, openJar, lockedJar, ferryTime=0, ferryMoving=false, beaconTurn=0;
+  let last=null, fireLight=null, lampLight=null, beaconGlow;
   function target(parent,data) {
     parent.userData.cell={...data.position};
     parent.userData.entityId=data.id;
@@ -286,7 +286,7 @@ export function createLanding(kit,scene,game,low,animations,targets) {
       homestead(7.24,2.81,.99,-.19,true);
       homestead(15.06,9.11,.76,-.19,true);
       for(const [x,z,s,angle] of [[-1.3,4.32,1.3,1.4],[1.8,-2.4,1.5,0],[5.3,-2,1.28,.2],[17.4,-2,1.61,-.67],[21,-2.9,1.8,-.68],[23,3.9,1.52,-1.61],[23.6,8.5,1.59,-1.5]])homestead(x,z,s,angle);
-      lightPost(props,1.08,10.94,1.39,1);
+      lightPost(props,.58,10.64,1.19,1);
       lightPost(props,8.02,8.94,1.12,-1);
       lightPost(props,12.04,4.67,1.02,1);
       lightPost(props,13.41,10.29,1.17,-1);
@@ -295,12 +295,25 @@ export function createLanding(kit,scene,game,low,animations,targets) {
       crate(props,7.816,0,8.037,.458);
       crate(props,6.388,0,3.29,.51);
       for (const [x,z] of [[7.87,8.8],[12.32,4.59],[13.43,10.49],[1.42,10.9]]) {
-        const reflection=halo(props,x,.219,z,2.74,'#ff941f',.39);
-        pools.push(reflection);
+        halo(props,x,.219,z,2.74,'#ff941f',.39);
       }
     }
     skiff=boat();
-    skiff.scale.set(wide?.952:.61,1,wide?.8:.61);
+    skiff.scale.set(wide?.912:.59,1,wide?.8:.61);
+    skiff.position.set(north.x+.5,-.19,north.y+1.5);
+    ferry=boat();
+    ferry.scale.set(wide?1.22:.59,.95,wide?.69:.6);
+    ferry.rotation.y=Math.PI;
+    const canopy=group(ferry);
+    for(const side of [-1,1])for(const z of [-.77,.34])
+      cylinder(canopy,brass,side*.31,.53,z,.025,.026,.85,6);
+    for(let j=0;j<7;j++) {
+      const x=(j-3)*.13;
+      box(canopy,j%2?'#36636b':'#487882',x,1.09-x*x*.93,-.23,.143,.047,1.44).rotation.z=-x*1.42;
+    }
+    box(canopy,brass,0,1.1,-.23,.033,.042,1.54);
+    lampshade(canopy,0,.72,-.866,.69);
+    pack(canopy);
     openJar=oilJar(false);lockedJar=oilJar(true);
   } else {
     for(const item of game.interactables||[])low.prop(root,item.art,item.position,item);
@@ -329,17 +342,18 @@ export function createLanding(kit,scene,game,low,animations,targets) {
       if(ferryMoving)ferryTime=Math.min(1,ferryTime+dt*.39);
       if(ferryTime===1)ferryMoving=false;
       const progress=ferryTime*ferryTime*(3-2*ferryTime);
-      // On old saves the only safe mooring is the narrow northern reach.
-      if(!last.ferry)skiff.position.set(wide?11.02:10.5,-.19,2.363);
-      else if(wide)skiff.position.set(12.18-.87*(1-progress),-.19,15.97-4.728*progress);
-      else skiff.position.set(10.5,-.19,2.07+.67*progress);
+      // The small work boat stays tied upstream. A covered ferry enters
+      // from the river mouth, stopping just south of the lower bridge.
+      ferry.visible=last.ferry;
+      ferry.position.set(berth.x+.5,-.187+.014*Math.sin(t*1.8),berth.y+1.025+4.3*(1-progress));
+      ferry.rotation.z=.029*Math.sin(t*1.65);
       skiff.rotation.y=wide?.15+.024*Math.sin(t*.66):0;
       skiff.rotation.z=.038*Math.sin(t*1.76);
-      skiff.position.y+=.017*Math.sin(t*2.2);
+      skiff.position.y=-.19+.017*Math.sin(t*2.2);
       beaconTurn=still?(last.beacon?1:0):Math.max(0,Math.min(1,beaconTurn+(last.beacon?1:-1)*dt*1.4));
       lantern.rotation.y=1.88-beaconTurn*2.542;
       ferryPoint.set(skiff.position.x,.91,skiff.position.z+.86);
-      lampPoint.set(12.91,last.beacon?.86:.32,10.132);
+      lampPoint.set(berth.x+.5,last.ferry?1.4:last.beacon?.86:.32,10.132);
     }
     river.tick(camera,t,lampPoint,ferryPoint);
     if(fireLight)fireLight.intensity=7.5+.83*Math.sin(t*12.3)+.57*Math.cos(t*16.77);

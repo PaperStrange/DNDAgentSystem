@@ -96,12 +96,13 @@ export function estuary(kit, parent, level) {
   })),0,0,0);
   dome.castShadow = dome.receiveShadow = false;
   dome.frustumCulled = false;
-  dome.renderOrder = -200;
+  dome.renderOrder = 100;
   const river = part(parent,geometry('PlaneGeometry',162,162),own(new T.ShaderMaterial({
     vertexShader, fragmentShader:water, uniforms,
   })),10,level,6);
   river.rotation.x = -Math.PI/2;
   river.castShadow = river.receiveShadow = false;
+  river.renderOrder = 90;
   return {
     tick(camera,time,landing,ferry) {
       dome.position.copy(camera.position);

@@ -1,3 +1,4 @@
+import { crossingState, mooring } from './campaign/moments.mjs';
 // Original illustrated tabletop presentation. Geometry, roles, and coordinates
 // are unchanged; this is a separate vector/ink renderer, not a pixel-art filter.
 const C = Object.freeze({ paper:'#e6dfc9', grain:'#d3c9ac', ink:'#493f33', soft:'#8b8066', green:'#9ba67a', greenDark:'#647756', water:'#a8c1c2', waterLine:'#668d9a', gold:'#c39b57', light:'#fff3cf', rust:'#a86d4d', shadow:'#554c3d33' });
@@ -142,14 +143,15 @@ function landmark(ctx,id,x,y,size){
     else{shape(ctx,[[3,18],[29,18],[27,25],[5,25]],'#c3a377');line(ctx,[[7,5],[7,21]],C.ink,2);line(ctx,[[25,5],[25,21]],C.ink,2);line(ctx,[[7,8],[25,8]],C.ink,1);shape(ctx,[[8,27],[25,27],[21,31],[12,31]],'#a58560');}
   });
 }
-export function drawTabletopMapScenery(ctx,{episode,rows=[],tileSize=32}={}){
+export function drawTabletopMapScenery(ctx,{episode,rows=[],tileSize=32,game}={}){
   // Ink shore marks stay within water tiles; terrain remains authoritative.
   for(let y=0;y<rows.length;y++)for(let x=0;x<rows[y].length;x++)if(rows[y][x]==='~'){
     if(rows[y][x-1]!== '~')line(ctx,[[x*tileSize+2,y*tileSize+2],[x*tileSize+1,(y+1)*tileSize-2]],C.waterLine,Math.max(1,tileSize/32));
     if(rows[y][x+1]!== '~')line(ctx,[[(x+1)*tileSize-2,y*tileSize+2],[(x+1)*tileSize-1,(y+1)*tileSize-2]],C.waterLine,Math.max(1,tileSize/32));
   }
-  if(episode==='crossing-light'&&rows[1]?.[10]==='~'&&rows[2]?.[10]==='~'){
-    local(ctx,10*tileSize,tileSize,tileSize,()=>{shape(ctx,[[16,1],[24,12],[24,52],[16,62],[8,52],[8,12]],'#c5a36f');line(ctx,[[16,9],[16,55]],C.ink,1);for(const yy of [19,31,43])line(ctx,[[9,yy],[23,yy]],C.ink,1);});
+  if(episode==='crossing-light')for(const boat of [mooring(rows),crossingState(game).ferry&&mooring(rows,true)]){
+    if(!boat)continue;
+    local(ctx,boat.x*tileSize,boat.y*tileSize,tileSize,()=>{shape(ctx,[[16,1],[24,12],[24,52],[16,62],[8,52],[8,12]],'#c5a36f');line(ctx,[[16,9],[16,55]],C.ink,1);for(const yy of [19,31,43])line(ctx,[[9,yy],[23,yy]],C.ink,1);if(boat.depth===2)circle(ctx,16,12,5,C.light,C.ink);});
   }
 }
 export function drawTabletopScene(ctx,width,height,{episode='crossing-light',scene='camp'}={}){
