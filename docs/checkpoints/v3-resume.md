@@ -6,7 +6,9 @@ Work continues on `codex/lantern-road-v3-reedwake`, stacked on [v2](https://gith
 
 At `15df5f9` the versioned crossing and solo service landed, following the locked Three.js loader. Cell (12,7) stays land to preserve the complete encounter area. The shared navigation helper distinguishes sight over water from movement. The first 21 focused tests passed locally, including solo through camp, old-save compatibility and HTTP isolation. The soundtrack, committed-path projection and four accompanying tests are now backed up. Music and effects remain muted until enabled by the player.
 
-Next finish the live 3D world, rigged character kit, bilingual interface, bounded NPC dialogue, all six simulations, browser evidence and complete regression matrix. Use `npm run showcase` to opt into both temporary previews locally. V3 browser verification is still pending.
+The optional authored NPC selector and provider-isolation checks landed in `64eb371`. The current checkpoint includes six animated GLBs, portraits and Blender source, live WebGL and software scenes, the integrated interface, navigation and simulation updates. Initial isolated 3D captures succeeded. The user-facing flow is still under verification.
+
+Resume at the tip of this branch. First check `npm run test:campaign-browser` and `npm run test:art-lab`, then exercise a motion-enabled solo crossing from the entry screen to camp and verify the service worker. Tune world lighting, performance, mobile and software rendering using actual game captures. Verify the six-seed matrix, complete local suite and GitHub CI. Document evidence and model provenance, then update PR #3. Use `npm run showcase` to opt into both temporary previews locally. Do not leave that server running. Keep the remote branch current as each independently tested change lands.
 
 ## Recovery
 

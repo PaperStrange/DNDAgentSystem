@@ -14,46 +14,7 @@ import * as realEngine from '../server/campaign/engine.mjs';
 import { CAMPAIGN } from '../server/campaign/content.mjs';
 import { createCharacter, WEAPONS } from '../server/campaign/rules.mjs';
 import { createPilotService } from '../server/pilot/service.mjs';
-
-const distance = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 5;
-const key = p => `${p.x},${p.y}`;
-const alive = actor => actor && !actor.dead && actor.hp > 0;
-const walkable = (view, p) => view.map.rows[p.y]?.[p.x] !== undefined && !'#~T'.includes(view.map.rows[p.y][p.x]);
-function sight(view, from, to) {
-  let x = from.x, y = from.y;
-  const dx = Math.abs(to.x - x), dy = -Math.abs(to.y - y), sx = x < to.x ? 1 : -1, sy = y < to.y ? 1 : -1;
-  let error = dx + dy;
-  while (x !== to.x || y !== to.y) {
-    const twice = 2 * error, px = x, py = y;
-    if (twice >= dy) { error += dy; x += sx; }
-    if (twice <= dx) { error += dx; y += sy; }
-    if (x !== px && y !== py && !walkable(view, { x, y: py }) && !walkable(view, { x: px, y })) return false;
-    if ((x !== to.x || y !== to.y) && !walkable(view, { x, y })) return false;
-  }
-  return true;
-}
-function paths(view, actor) {
-  const result = new Map([[key(actor.position), { point: actor.position, cost: 0, path: [] }]]);
-  const queue = [result.get(key(actor.position))];
-  while (queue.length) {
-    queue.sort((a, b) => a.cost - b.cost);
-    const here = queue.shift();
-    if (here.cost !== result.get(key(here.point)).cost) continue;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      if (!dx && !dy) continue;
-      const point = { x: here.point.x + dx, y: here.point.y + dy };
-      if (!walkable(view, point)) continue;
-      if (dx && dy && (!walkable(view, { x: point.x, y: here.point.y }) || !walkable(view, { x: here.point.x, y: point.y }))) continue;
-      const occupant = view.actors.find(a => a.id !== actor.id && !a.dead && key(a.position) === key(point));
-      if (occupant && occupant.kind !== actor.kind) continue;
-      const cost = here.cost + (occupant || view.map.rows[point.y][point.x] === '^' ? 10 : 5);
-      if (cost >= (result.get(key(point))?.cost ?? Infinity)) continue;
-      const entry = { point, cost, path: [...here.path, point], occupied: !!occupant };
-      result.set(key(point), entry); queue.push(entry);
-    }
-  }
-  return [...result.values()].filter(point => !point.occupied);
-}
+import { alive, distance, key, paths, sight } from './campaign-navigation.mjs';
 
 export function runCampaignSimulation({ players = 2, composition, branch = 0, seed = 421, onProgress = () => {}, keepDirectory = false } = {}) {
   assert.ok([2, 3, 4, 5].includes(players));
@@ -152,6 +113,18 @@ export function runCampaignSimulation({ players = 2, composition, branch = 0, se
         act(account, { type: 'feature', featureId: 'second-wind' }); continue;
       }
       const hurt = reviveTarget(own);
+      // Preserve Life can heal several allies, including the cleric. Allocate
+      // the limited pool to the lowest HP first, before spending potions.
+      if (me.classId === 'cleric' && me.level >= 3 && me.turn.actions > 0 && me.resources.channelDivinity > 0) {
+        const bloodied = own.actors.filter(ally => ally.kind === 'player' && !ally.dead && ally.hp < Math.floor(ally.maxHp / 2)
+          && distance(me.position, ally.position) <= 30 && sight(own, me.position, ally.position)).sort((a, b) => a.hp - b.hp);
+        if (bloodied.length) {
+          const result = act(account, { type: 'feature', featureId: 'preserve-life', targetIds: bloodied.map(ally => ally.id) });
+          const first = result.view.game.actors.find(ally => ally.id === bloodied[0].id);
+          assert.ok(first.hp > bloodied[0].hp && first.hp <= Math.floor(first.maxHp / 2), 'Preserve Life must actually restore eligible HP');
+          continue;
+        }
+      }
       if (hurt?.hp === 0 && own.supplies.potion > 0 && me.turn.bonusActions > 0
           && distance(me.position, hurt.position) <= 5 && sight(own, me.position, hurt.position)) {
         act(account, { type: 'potion', targetId: hurt.id }); continue;
@@ -159,10 +132,12 @@ export function runCampaignSimulation({ players = 2, composition, branch = 0, se
       if (me.hp <= Math.ceil(me.maxHp / 3) && own.supplies.potion > 0 && me.turn.bonusActions > 0) {
         act(account, { type: 'potion', targetId: me.id }); continue;
       }
+      // At level two wait for a full average Spark's worth of missing HP.
+      // Once Life Domain adds a second healing option, intervene earlier.
+      const sparkThreshold = me.level >= 3 ? 5 : 8;
       if (me.classId === 'cleric' && me.level >= 2 && hurt && hurt.id !== me.id && me.turn.actions > 0 && me.resources.channelDivinity > 0
-          && hurt.hp <= hurt.maxHp - 5 && distance(me.position, hurt.position) <= 30 && sight(own, me.position, hurt.position)) {
-        const featureId = me.level === 3 && hurt.hp <= Math.floor(hurt.maxHp / 2) - 4 ? 'preserve-life' : 'divine-spark';
-        const support = act(account, { type: 'feature', featureId, targetId: hurt.id }, true);
+          && hurt.hp <= hurt.maxHp - sparkThreshold && distance(me.position, hurt.position) <= 30 && sight(own, me.position, hurt.position)) {
+        const support = act(account, { type: 'feature', featureId: 'divine-spark', targetId: hurt.id }, true);
         if (support.ok) continue;
       }
       if (me.classId === 'cleric' && hurt && (hurt.hp === 0 || hurt.hp <= Math.ceil(hurt.maxHp / 3)) && me.turn.bonusActions > 0
@@ -193,7 +168,9 @@ export function runCampaignSimulation({ players = 2, composition, branch = 0, se
         }
         if (me.classId === 'cleric') {
           if (distance(me.position, target.position) <= 60 && sight(own, me.position, target.position)) {
-            const damagingSpell = me.turn.actions > 0 && me.spellSlots[1] > 0 && target.hp >= 7
+            // Match the browser journey's emergency healing reserve and avoid
+            // spending a four-die bolt to finish a lightly wounded target.
+            const damagingSpell = me.turn.actions > 0 && me.spellSlots[1] > 1 && target.hp >= 10
               && me.lastSpellSlotTurnId !== own.turn.id ? 'guiding-bolt' : 'sacred-flame';
             act(account, { type: 'cast', spellId: damagingSpell, targetId: target.id, useInspiration: true }); continue;
           }

@@ -3,17 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#171d20">
-  <meta name="description" content="The Lantern Road: an original cooperative fantasy adventure for two to five friends.">
+  <meta name="theme-color" content="#0a151c">
+  <meta name="description" content="Gather your party at Reedwake Crossing and rekindle the ferry lamp in an original cooperative fantasy adventure for two to five friends.">
   <title>The Lantern Road · 灯火之路</title>
+  <link rel="preload" href="/assets/campaign/type/cinzel.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/campaign/type/alegreya.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/campaign.css">
   <link rel="icon" href="/assets/campaign/icons/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/campaign/icons/icon-192.png">
 </head>
-<body>
+<body class="campaign-body">
   <a class="skip-link" href="#main">Skip to adventure / 跳至冒险</a>
-  <div id="campaign-app"></div>
+  <div id="campaign-app">
+    <div class="loading-page" role="status">The Lantern Road · 灯火之路</div>
+  </div>
+  <noscript>Please enable JavaScript to play. / 请开启 JavaScript 以开始冒险。</noscript>
   <div id="campaign-notices" class="notice-stack" aria-live="polite" aria-atomic="true"></div>
   <script type="module" src="/js/campaign/app.mjs"></script>
   <script>
