@@ -104,8 +104,156 @@ function banks(kit,root,game,wet,padding) {
   ground.castShadow=false;
 }
 
+// SVG has no depth buffer. Draw the ground as layers of ink, with one mesh
+// per tint. Their order keeps water behind the bridge deck even at grazing
+// angles. Houses, actors, boats and trees still use normal 3D depth sorting.
+function paperTerrain(kit,root,game,low,cutaways,wet) {
+  const {THREE:T,own,bright,part,group,box,cone,stone,halo}=kit;
+  const {rows,width,height}=game.map;
+  const camp=game.map.camp?.position || game.map.camp;
+  const crossing=game.episode.id==='crossing-light';
+  const rng=randomStream(4127), choose=list=>list[Math.floor(rng()*list.length)];
+  const layers=new Map();
+  function ink(order,color,a,b,c,d) {
+    const key=order+color;
+    if(!layers.has(key))layers.set(key,{order,color,points:[]});
+    const {points}=layers.get(key);
+    points.push(...a,...b,...c);
+    if(d)points.push(...c,...d,...a);
+  }
+  function brush(order,color,x,y,z,w,h) {
+    ink(order,color,[x-w,y,z],[x-.36*w,y,z+h],[x+w,y,z],[x+.57*w,y,z-h]);
+  }
+  const corner=(x,z,y=0)=>[x+.104*Math.sin(x*7.5+z*5.7),y,z+.102*Math.sin(z*5.1-x*6.7)];
+  const grass=game.episode.id==='rain-clockhouse' ? ['#52566a','#545f78','#59637a'] :
+    game.episode.id==='sky-seed-vigil' ? ['#4b6775','#53787e','#5e8184'] :
+    ['#365452','#384e4c','#405a51','#465e4f'];
+  const path=['#946856','#8b655b','#856257','#826054'];
+  const rock=['#554c61','#655b6a','#61566a','#51546a'];
+  const horizon=['#1b2b3c','#172838','#1b2b3b'];
+  const water=['#33557b','#375879','#375b81','#36577c'];
+  const margin=crossing?5:2;
+  for(let z=-margin;z<height+margin;z++)for(let x=-margin;x<width+margin;x++) {
+    const c=rows[z]?.[x], out=c===undefined, X=x+.5, Z=z+.5;
+    const wall=c==='#'||c==='T', lit=camp && Math.hypot(X-camp.x-.5,Z-camp.y-.5)<2.13;
+    if(wet(x,z)) {
+      const level=-.211;
+      ink(-110,choose(water),corner(x,z,level),corner(x,z+1,level),corner(x+1,z+1,level),corner(x+1,z,level));
+      for(let i=0;i<7;i++) {
+        const s=x+rng(), t=z+rng(), gold=crossing && Math.abs(s-(11.4-t*.13))<.7 && rng()>.24;
+        brush(-100,gold?choose(['#eeae81','#ffc08a']):choose(['#5081a4','#6095aa','#92b0c2','#355578']),s,level,t,.05+rng()*.27,.009+rng()*.024);
+      }
+      continue;
+    }
+    const terrace=out?choose(horizon):wall?'#293f47':choose(grass);
+    ink(-90,terrace,corner(x,z),corner(x,z+1),corner(x+1,z+1),corner(x+1,z));
+    if(out) {
+      for(let n=0;n<3;n++)brush(-78,choose(['#263649','#233343','#182534']),x+rng(),0,z+rng(),.27+rng()*.21,.19+rng()*.11);
+      continue;
+    }
+    if(crossing && !wall) {
+      for(let i=0;i<3;i++)for(let j=0;j<3;j++) {
+        const s=x+i/3, t=z+j/3, u=s+1/3,v=t+1/3;
+        const wear=road(s+.17,t+.17)+edge(s,t);
+        if(wear>1.11)continue;
+        const color=lit?choose(['#b47c56','#c58859','#d89a63']):wear>.9?'#6d5950':choose(path);
+        ink(-80,color,corner(s,t),corner(s,v),corner(u,v),corner(u,t));
+      }
+    }
+    for(let n=0;n<7;n++) {
+      const s=x+rng(),t=z+rng(),worn=crossing && !wall && road(s,t)<1;
+      if(worn)brush(-60,choose(lit?['#ecb278','#a86b49']:['#704d46','#b58265']),s,.004,t,rng()*.074+.023,.018+rng()*.024);
+      else {
+        const tint=choose(['#5d804e','#577554','#89915c','#436550','#648755']);
+        const h=.04+rng()*.16;
+        for(let sign=-1;sign<=1;sign++)ink(-55,tint,[s-.035,0,t],[s+.029,0,t],[s+.072*sign,h*(1-.32*Math.abs(sign)),t-.034]);
+        if(rng()<.18)brush(-50,choose(['#dfbd81','#baa0b8','#eec59f']),s,h,t,.042,.035);
+      }
+    }
+    if(wall && !(crossing && x>0 && z>0 && x<width-1 && z<height-1)) {
+      if((x+z)%4===0 && z!==height-1)low.tree(root,x,z,x+z,game.episode.id==='walking-orchard');
+      else {
+        const h=.13+rng()*.19;
+        stone(root,choose(rock),X,.06,Z,.56,h,.47).rotation.y=rng()*2;
+        if((x+z)%3)stone(root,'#425748',X-.091,h+.026,Z-.043,.351,.091,.326);
+      }
+    }
+    if(c==='^')stone(root,'#9b8690',X,.1,Z,.35,.21,.36);
+    for(const [dx,dz] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+      if(!wet(x+dx,z+dz))continue;
+      const a=corner(X+.5*dx+.5*dz,Z+.5*dz-.5*dx);
+      const b=corner(X+.5*dx-.5*dz,Z+.5*dz+.5*dx);
+      ink(-95,'#46384a',a,b,[b[0],-.22,b[2]],[a[0],-.22,a[2]]);
+      if(rows[z+dz]?.[x+dx]==='=')continue;
+      for(let i=0;i<4;i++) {
+        const off=rng()-.5,s=X+.42*dx+off*dz,t=Z+.42*dz+off*dx;
+        const h=.19+rng()*.32;
+        ink(-45,'#9a9953',[s-.05,0,t],[s+.05,0,t],[s+.055,h,t]);
+        brush(-40,'#dda968',s+.055,h,t,.047,.045);
+      }
+    }
+  }
+  let offset=0;
+  for(const {order,color,points} of layers.values()) {
+    const geo=own(new T.BufferGeometry());
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    const mat=own(new T.MeshBasicMaterial({color,side:T.DoubleSide}));
+    part(root,geo,mat,0,0,0).renderOrder=order+(offset++/1000);
+  }
+  if(!crossing)return;
+  const fire=new T.PointLight('#ff9643',2.2,3.5);
+  fire.position.set(camp.x+.5,.61,camp.y+.5);root.add(fire);
+
+  function cottage(x,z,size,angle) {
+    const home=group(root,x,0,z);home.scale.setScalar(size);home.rotation.y=angle;
+    box(home,'#9f765b',0,.61,0,2.48,1.22,1.46);
+    for(const side of [-1,1]) {
+      for(let i=0;i<4;i++) {
+        const board=box(home,['#783e43','#814346','#713f47','#693c43'][i],0,1.89-i*.217,(.1+.228*i)*side,2.82,.146,.358);
+        board.rotation.x=.76*side;
+      }
+      box(home,'#4f3541',side*1.15,.62,.74,.12,1.24,.1);
+      box(home,'#583e41',side*.743,.746,.78,.594,.641,.083);
+      for(const dx of [-.123,.123])box(home,bright('#ffcd75'),side*.743+dx,.746,.937,.185,.481,.046);
+      halo(home,side*.743,.746,1.025,2.26,'#ff9135',.47);
+    }
+    box(home,'#4b3441',0,.516,.855,.592,1.031,.09);
+    box(home,'#4b3441',0,2.054,0,2.88,.162,.156);
+    box(home,'#584359',.82,2.05,-.351,.285,1.188,.295);
+    box(home,'#483944',.82,2.58,-.351,.394,.15,.405);
+    cutaways.push({node:home,radius:1.65*size,height:2.54*size});
+  }
+  cottage(7.42,2.91,.98,-.16);
+  cottage(15.51,9,.83,-.18);
+  const tent=group(root,4.17,0,5.91);
+  tent.rotation.y=.26;
+  for(const sign of [-1,1]) {
+    box(tent,'#d5ac78',sign*.453,.775,0,.063,1.83,1.85).rotation.z=sign*.56;
+    box(tent,'#8b4e41',sign*.453,.775,.936,.082,1.83,.078).rotation.z=sign*.56;
+  }
+  box(tent,'#453645',0,.651,-.28,1.02,1.301,.105);
+  box(tent,'#4b3036',0,1.544,0,.094,.086,2.12);
+  box(tent,bright('#ffd689'),0,1.187,1,.213,.323,.206);
+  halo(tent,0,1.21,1.12,2.56,'#ff9d35',.88);
+  cutaways.push({node:tent,radius:1.64,height:1.63});
+
+  // A layered horizon behind the landing. Use intact boundary cells for
+  // the near silhouettes so the public terrain and map targeting agree.
+  for(let i=0;i<126;i++) {
+    const x=rng()*(width+8)-4,z=rng()*(height+8)-4;
+    if((x>-.27 && x<width+.27 && z>-.27 && z<height+.27) || wet(Math.floor(x),Math.floor(z)) || (x<10 && z>height))continue;
+    const h=1.47+rng()*2.12;
+    const color=choose(['#24304e','#34425a','#2e4256']);
+    for(let j=0;j<3;j++)cone(root,bright(color),x,h*(.35+j*.213),z,h*(.192-j*.043),h*.53);
+  }
+  for(let i=0;i<20;i++) {
+    const x=-8+i*2.3,h=1.67+rng()*1.91;
+    stone(root,bright(choose(['#635477','#5c5375','#7c607c'])),x,-.81,-11-rng()*9,4.8,h,4.88).renderOrder=-130;
+  }
+}
+
 export function landscape(kit,root,game,low,cutaways) {
-  const { software,lowPower,box,group,batch,bright,shadow,stone }=kit;
+  const { software,lowPower,group,batch,shadow }=kit;
   const {rows,width,height}=game.map;
   const crossing = game.episode.id === 'crossing-light';
   const rng=randomStream(17217), choose=list=>list[Math.floor(rng()*list.length)];
@@ -115,7 +263,8 @@ export function landscape(kit,root,game,low,cutaways) {
     if(crossing && z>=height-1)return x>=10 && x<=14+(z-height)*.6;
     return '~='.includes(rows[z]?.[x]||'?');
   };
-  if(!software) banks(kit,root,game,wet,padding);
+  if(software)return paperTerrain(kit,root,game,low,cutaways,wet);
+  banks(kit,root,game,wet,padding);
   const terrain=group(root);
   const detail=batch(terrain,{cast:false});
   const rocks=batch(terrain);
@@ -141,26 +290,11 @@ export function landscape(kit,root,game,low,cutaways) {
       detail.stamp('flower',palette,x+rng()*.38,h,z+rng()*.34,.04,.04,.043,.2,rng()*4,.3);
     }
   }
-  const border=software?0:3;
+  const border=3;
   for(let z=-border;z<height+border;z++) for(let x=-border;x<width+border;x++) {
     const c=rows[z]?.[x], out=c===undefined, X=x+.5,Z=z+.5;
-    if(wet(x,z)) {
-      if(software) {
-        box(terrain,'#366480',X,-.17,Z,1,.075,1);
-        if(c==='~')box(terrain,bright('#83b9c1'),X,-.121,Z,.49,.015,.04);
-      }
-      continue;
-    }
+    if(wet(x,z))continue;
     const wall=c==='#'||c==='T'||out;
-    if(software) {
-      box(terrain,wall?'#395848':road(X,Z)<1?'#977557':'#547553',X,-.095,Z,1,.19,1);
-      if(wall) {
-        if((x+z)%3 || z===height-1) stone(terrain,choose(greys),X,.16,Z,.6,.36,.55);
-        else low.tree(terrain,x,z,x+z,game.episode.id==='walking-orchard');
-      }
-      if(c==='^') stone(terrain,'#aaa59f',X,.12,Z,.31,.19,.29);
-      continue;
-    }
     const bank = [[0,1],[0,-1],[1,0],[-1,0]].filter(([dx,dz])=>wet(x+dx,z+dz));
     for(const [dx,dz] of bank) {
       for(let i=0;i<6;i++) {
@@ -193,7 +327,6 @@ export function landscape(kit,root,game,low,cutaways) {
     }
   }
   detail.flush(); rocks.flush(); shore.flush();
-  if(software)return;
   const pinewood = batch(terrain,{cast:false});
   const foliages = ['#24474a','#294e4d','#395c48','#23504a','#354e57'];
   function pine(x,z,h,y=0) {

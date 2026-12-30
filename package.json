@@ -8,6 +8,9 @@
   "scripts": {
     "start": "node server/index.mjs",
     "showcase": "node tools/showcase.mjs",
+    "backup": "node tools/reedwake-backup.mjs",
+    "backup:watch": "node tools/reedwake-backup.mjs --watch",
+    "backup:status": "node tools/reedwake-backup.mjs --status",
     "test": "node tools/run-tests.mjs",
     "extract:pdf": "node tools/extract-pdf.mjs",
     "sim": "node simulate/bots.mjs",
