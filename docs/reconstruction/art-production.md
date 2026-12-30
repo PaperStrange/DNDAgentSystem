@@ -2,7 +2,15 @@
 
 Art design carries the same acceptance weight as the rules and systems. Passing code tests does not constitute visual sign-off. This implementation establishes inspectable art, a source trail, and reproducible reference scenes; human art direction, outside-player preference testing, and a sustained production benchmark remain open.
 
-## Direction and implemented coverage
+## Reedwake v3 · 2026-12-30
+
+The [playable crossing](../design/evidence/reedwake/) opens on a three-dimensional camp. The same figures enter the grid and come back to the fire with the result of the oil decision. The fire, light reflected along the river and lit landing give the player a route to follow. The camera pulls back for tactics, rotates around foreground obstructions and moves in closer to see faces and equipment.
+
+The [six rigged miniatures](../../public/assets/campaign/reedwake/README.md) total 3,152,436 bytes. Their matching portraits total 272,210 bytes. The three [music and ambience tracks](../../public/assets/campaign/sound/README.md) total 2,810,148 bytes. These are file sizes on disk. Transfer cost, decoded memory and sustained frame rates depend on the device. See [source credits](../../public/assets/campaign/CREDITS.md), [runtime and fallback behavior](../design/diorama-runtime.md) and the [older visual target](../design/concepts/reedwake-direction.png).
+
+Players can keep pixel or tabletop presentation throughout their own campaign. In the [live comparison](../design/live-art-comparison.md), four views include a fourth storybook treatment. Look for legibility at the far bank, a clear distinction between a reachable square and an occupied square, and a visible response to the ember, oil and beacon. Human visual review remains open.
+
+## Earlier pixel and illustrated work
 
 The visual promise is a small warm light in a cool, inhabited world. The palette uses midnight navy, muted forest, blue water, cool stone, amber, and cream. Five camp cups, a distant answering lantern, ferry mooring ropes, living orchard roots, collected rain, and airborne seeds communicate the original campaign premise. Avoid making the final game look like a generic dungeon merely because the licensed base pack is a dungeon kit.
 
