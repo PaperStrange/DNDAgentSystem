@@ -93,3 +93,12 @@ test('unpublished commits outside the source list stay private and a fresh works
   assert.throws(()=>checkpoint(fresh),/Unrecovered remote edits/);
   assert.equal(git('rev-parse','origin/'+recovery),result.sha);
 });
+
+test('password autocomplete labels do not suppress a valid interface edit',t=>{
+  const {git,root,write}=fixture(t);
+  const source = "input.autocomplete = signUp ? 'new-password' : 'current-password';";
+  write('tools/showcase-auth.mjs',source);
+  const result = checkpoint(root);
+  assert.deepEqual(result.skipped,[]);
+  assert.equal(git('show',result.sha+':tools/showcase-auth.mjs'),source);
+});
