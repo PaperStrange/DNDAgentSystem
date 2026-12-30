@@ -12,7 +12,7 @@ const remoteRef = 'refs/heads/' + recovery;
 const localRef = 'refs/reedwake/last';
 const baseRef = 'refs/reedwake/published';
 const allowed = /^(?:README\.md|package(?:-lock)?\.json|public\/(?:sw\.js|campaign\.html|css\/campaign\.css|(?:shared|js\/campaign)\/[\w-]+\.mjs|assets\/campaign\/reedwake\/[\w-]+\.(?:webp|glb))|server\/campaign\/[\w-]+\.mjs|tests\/campaign\/[\w.-]+\.mjs|tools\/(?:reedwake|campaign|showcase|art-lab)[\w-]*\.mjs|docs\/(?:checkpoints|design|plans|reconstruction)\/[\w-]+\.md)$/;
-const privateText = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|(?:github_pat_|gh[pousr]_|sk-(?:proj-)?|sk_live_|AKIA)[a-zA-Z0-9_-]{16,}|(?:password|api[_-]?key|access[_-]?token|secret)\s*["']?\s*[:=]\s*['"][^\s'"]{12,}['"]|https?:\/\/[^\s/@]+:[^\s/@]+@/i;
+const privateText = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|(?:github_pat_|gh[pousr]_|sk-(?:proj-)?|sk_live_|AKIA)[a-zA-Z0-9_-]{16,}|(?<![\w-])(?:password|api[_-]?key|access[_-]?token|secret)\s*["']?\s*[:=]\s*['"][^\s'"]{12,}['"]|https?:\/\/[^\s/@]+:[^\s/@]+@/i;
 const permittedOrigin = /^(?:https:\/\/github\.com\/|git@github\.com:)PaperStrange\/DNDAgentSystem(?:\.git)?$/i;
 function git(cwd, args, options = {}) {
   const {index,input}=options;

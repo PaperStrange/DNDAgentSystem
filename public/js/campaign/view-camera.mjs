@@ -40,7 +40,10 @@ export function viewCamera(T, canvas, invalidate, callbacks) {
       close.setViewOffset(width,height,wide ? -width*.15 : 0,wide ? 0 : height*.21,width,height);
     } else {
       camera = overhead;
-      pitch = overview ? .85 : .713;
+      // Zoom in to meet the miniatures closer to eye level. Keep the
+      // tactical projection and exact ground picking throughout the orbit.
+      const closeUp = clamp((zoom-72)/40,0,1);
+      pitch = overview ? .85 : .713-.204*closeUp*closeUp;
       normal.set(Math.sin(azimuth),0,Math.cos(azimuth));
       direction.set(normal.z,0,-normal.x);
       const cx = overview ? map.width/2 : clamp(center.x,0,map.width);

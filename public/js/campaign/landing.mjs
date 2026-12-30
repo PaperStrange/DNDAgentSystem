@@ -18,7 +18,7 @@ export function createLanding(kit,scene,game,low,animations,targets) {
   const scenery=group(root), props=group(scenery);
   const wick=bright('#ffce66'), candle=bright('#fff1a8'), orange=bright('#ff8124');
   const camp=game.map.camp?.position||game.map.camp, exit=game.map.exit?.position||game.map.exit;
-  const lampPoint=new T.Vector3(), ferryPoint=new T.Vector3();
+  const lampPoint=new T.Vector3(), skiffPoint=new T.Vector3(), ferryPoint=new T.Vector3();
   const berth = mooring(rows,true), north = mooring(rows);
   let lantern, beam, skiff, ferry, openJar, lockedJar, ferryTime=0, ferryMoving=false, beaconTurn=0;
   let last=null, fireLight=null, lampLight=null, beaconGlow;
@@ -287,7 +287,7 @@ export function createLanding(kit,scene,game,low,animations,targets) {
       homestead(15.06,9.11,.76,-.19,true);
       for(const [x,z,s,angle] of [[-1.3,4.32,1.3,1.4],[1.8,-2.4,1.5,0],[5.3,-2,1.28,.2],[17.4,-2,1.61,-.67],[21,-2.9,1.8,-.68],[23,3.9,1.52,-1.61],[23.6,8.5,1.59,-1.5]])homestead(x,z,s,angle);
       lightPost(props,.58,10.64,1.19,1);
-      lightPost(props,8.02,8.94,1.12,-1);
+      lightPost(props,8.17,9.06,1.12,1);
       lightPost(props,12.04,4.67,1.02,1);
       lightPost(props,13.41,10.29,1.17,-1);
       lightPost(props,5.8,3.28,.97,-1);
@@ -352,10 +352,11 @@ export function createLanding(kit,scene,game,low,animations,targets) {
       skiff.position.y=-.19+.017*Math.sin(t*2.2);
       beaconTurn=still?(last.beacon?1:0):Math.max(0,Math.min(1,beaconTurn+(last.beacon?1:-1)*dt*1.4));
       lantern.rotation.y=1.88-beaconTurn*2.542;
-      ferryPoint.set(skiff.position.x,.91,skiff.position.z+.86);
-      lampPoint.set(berth.x+.5,last.ferry?1.4:last.beacon?.86:.32,10.132);
+      skiffPoint.set(skiff.position.x,.91,skiff.position.z+.86);
+      ferryPoint.set(ferry.position.x,last.ferry?1.36:0,ferry.position.z+.61);
+      lampPoint.set(berth.x+.5,last.beacon?1.35:.19,berth.y+.37);
     }
-    river.tick(camera,t,lampPoint,ferryPoint);
+    river.tick(camera,t,lampPoint,skiffPoint,ferryPoint);
     if(fireLight)fireLight.intensity=7.5+.83*Math.sin(t*12.3)+.57*Math.cos(t*16.77);
     for(const {outer,phase,base} of flames) {
       outer.scale.y=base*(1+.19*Math.sin(t*10.6+phase)+.124*Math.cos(t*18.21+phase));

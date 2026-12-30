@@ -852,7 +852,8 @@ export function mountCampaignApp(root, net = new Net()) {
     const fresh = next.chronicle.filter(entry => entry.id > last.id);
     // Preserve the line in the journal, but make room for the new fight's
     // initiative and action feedback as soon as exploration ends.
-    if (previous.phase !== 'combat' && next.phase === 'combat') clearFeedback();
+    if ((previous.phase !== 'combat' && next.phase === 'combat') ||
+        fresh.some(entry => entry.key === 'story.choice')) clearFeedback();
     const reply = fresh.findLast(entry => entry.reply);
     if (reply) {
       replyId = reply.id;
