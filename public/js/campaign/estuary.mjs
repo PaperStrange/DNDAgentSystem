@@ -85,7 +85,7 @@ void main() {
     float light = lightTrail(landing,w)+lightTrail(lantern,w)+lightTrail(ferry,w);
     light += lightTrail(vec3(8.85,.92,9.06),w)+lightTrail(vec3(12.66,.98,4.67),w);
     c += light * vec3(1.12,.38,.076)*(.07+smoothstep(.48,.73,lines)*1.85);
-    c += vec3(.16,.27,.26)*(wake(lantern,w)+wake(ferry,w))*(.28+lines);
+    c += vec3(.079,.129,.154)*(wake(lantern,w)+wake(ferry,w))*(.28+lines);
   }
   c = mix(c,vec3(.124,.126,.254),smoothstep(20.,65.,distance(cameraPosition,world))*.79);
   gl_FragColor=vec4(c,1.);
