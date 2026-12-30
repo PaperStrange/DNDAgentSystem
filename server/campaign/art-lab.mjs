@@ -7,7 +7,7 @@ import { validateCampaignAction } from '../../public/shared/campaign-contract.mj
 import { SUPPORTED_LOCALES } from '../../public/shared/campaign-content.mjs';
 import { SOLO_MEMBERS as PRESETS } from '../../public/shared/reedwake.mjs';
 
-const FIELDS = { create: ['op'], select: ['op', 'sessionId', 'memberId'], reset: ['op', 'sessionId'],
+const FIELDS = { create: ['op'], select: ['op', 'sessionId', 'memberId'], reset: ['op', 'sessionId'], refresh: ['op', 'sessionId'],
   act: ['op', 'sessionId', 'memberId', 'action'] };
 const TEXT = {
   INVALID_REQUEST: ['Choose a supported demo request.', '请选择支持的演示请求。'],
@@ -92,6 +92,7 @@ export function createArtLab({ solo = false, now = Date.now, seed = 421, maxSess
   function dispatch(message, { clientKey = 'local' } = {}) {
     prune();
     if (!message || typeof message !== 'object' || Array.isArray(message) || typeof message.op !== 'string' || !bounded(message) ||
+        (!solo && message.op === 'refresh') ||
         !Object.hasOwn(FIELDS, message.op) || Object.keys(message).some(key => key !== 'uiLocale' && !FIELDS[message.op].includes(key)) ||
         Object.hasOwn(message, 'uiLocale') && !SUPPORTED_LOCALES.includes(message.uiLocale)) return failure('INVALID_REQUEST');
     if (message.op === 'create') {
@@ -110,6 +111,9 @@ export function createArtLab({ solo = false, now = Date.now, seed = 421, maxSess
     if (!session) return failure('SESSION_NOT_FOUND', 404);
     if (now() - session.rate.started >= 60000) session.rate = { started: now(), count: 0 };
     if (++session.rate.count > maxRequestsPerMinute) return failure('RATE_LIMIT', 429, { view: view(session) });
+    // A reply can be lost after a command has already handed control to a
+    // different hero. Read the committed view without changing it or its TTL.
+    if (message.op === 'refresh') return success(session);
     if (message.op === 'reset') {
       session.game = newGame(message.uiLocale ?? session.uiLocale); session.selectedMemberId = PRESETS[0].id; session.actions = 0;
     } else {
@@ -126,7 +130,7 @@ export function createArtLab({ solo = false, now = Date.now, seed = 421, maxSess
       session.selectedMemberId = memberId;
       // A solo player drives all three characters. Show the correct action
       // catalog immediately when initiative or a reaction passes control.
-      if (solo && message.op === 'act') {
+      if (solo && (message.op === 'act' || session.game.reaction)) {
         const next = session.game.reaction?.memberId || session.game.turnActorId;
         if (PRESETS.some(member => member.id === next)) session.selectedMemberId = next;
       }

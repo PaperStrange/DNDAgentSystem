@@ -41,8 +41,8 @@ export function createSoloClient(fetcher = fetch) {
       if (code === 'SESSION_NOT_FOUND') token = '';
       return { ok: false, code, message, view: view?.solo ? view : undefined };
     } catch {
-      // A timed-out command might have committed. Only reselect a hero to
-      // refresh the snapshot. Never repeat a move, attack, or decision.
+      // A timed-out command might have changed the active hero. The caller
+      // can read the committed snapshot with refresh without resending it.
       return current === controller ? { ok: false, code: 'SOLO_OFFLINE' } : null;
     } finally {
       clearTimeout(timeout);

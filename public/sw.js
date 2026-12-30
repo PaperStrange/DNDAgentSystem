@@ -9,7 +9,7 @@ const SHELL = [
   '/js/campaign/audio.mjs', '/js/campaign/solo.mjs', '/js/campaign/viewport.mjs',
   '/js/campaign/cast.mjs', '/js/campaign/estuary.mjs', '/js/campaign/guide.mjs',
   '/js/campaign/landing.mjs', '/js/campaign/landscape.mjs', '/js/campaign/moments.mjs',
-  '/js/campaign/sculpt.mjs', '/js/campaign/view-camera.mjs', '/js/campaign/woodcuts.mjs',
+  '/js/campaign/sculpt.mjs', '/js/campaign/terrain-cache.mjs', '/js/campaign/view-camera.mjs', '/js/campaign/woodcuts.mjs',
   '/shared/reedwake.mjs',
   '/js/campaign-art.mjs', '/js/campaign-tabletop.mjs', '/shared/campaign-content.mjs', '/shared/campaign-contract.mjs', '/shared/campaign-messages.mjs',
 ];

@@ -15,7 +15,7 @@ export function createLanding(kit,scene,game,low,animations,targets) {
   const crossing=game.episode.id==='crossing-light', wide=crossing&&game.contentRevision>=2;
   const root=group(scene), cutaways=[], sparks=[], flames=[], sparksRoot=group(root);
   const river=estuary(kit,root,-.211);
-  const props=group(root);
+  const scenery=group(root), props=group(scenery);
   const wick=bright('#ffce66'), candle=bright('#fff1a8'), orange=bright('#ff8124');
   const camp=game.map.camp?.position||game.map.camp, exit=game.map.exit?.position||game.map.exit;
   const lampPoint=new T.Vector3(), ferryPoint=new T.Vector3();
@@ -101,7 +101,7 @@ export function createLanding(kit,scene,game,low,animations,targets) {
     }
   }
   function homestead(x,z,s,angle,hero=false) {
-    const h=group(root,x,0,z); h.rotation.y=angle;h.scale.setScalar(s);
+    const h=group(scenery,x,0,z); h.rotation.y=angle;h.scale.setScalar(s);
     const white=hero?'#d5a876':'#a69c99';
     box(h,white,0,.65,0,2.54,1.31,1.51);
     box(h,'#6e6470',0,.12,0,2.66,.24,1.63);
@@ -139,7 +139,7 @@ export function createLanding(kit,scene,game,low,animations,targets) {
     return h;
   }
   function campTent(x,z) {
-    const tent=group(root,x,0,z); tent.rotation.y=.24;
+    const tent=group(scenery,x,0,z); tent.rotation.y=.24;
     for(const dir of [-1,1]) {
       box(tent,'#e6bb7c',dir*.503,.75,0,.063,1.88,1.936).rotation.z=dir*.603;
       box(tent,'#946452',dir*.512,.749,.972,.082,1.92,.052).rotation.z=dir*.603;
@@ -268,7 +268,7 @@ export function createLanding(kit,scene,game,low,animations,targets) {
     crate(g,-.072,.197,-.468,.351);
     pack(g);return g;
   }
-  landscape(kit,root,game,low,cutaways);
+  landscape(kit,scenery,game,low,cutaways);
   for(let z=0;z<height;z++) for(let x=0;x<width;x++)if(rows[z][x]==='=' && rows[z][x-1]!=='=') {
     let length=1;while(rows[z][x+length]==='=')length++;
     bridge(x,z+.5,length);
@@ -385,5 +385,6 @@ export function createLanding(kit,scene,game,low,animations,targets) {
     }
   }
   const farPoint = new T.Vector3();
-  return { sync,tick,diagnostics:() => ({...last,ferryProgress:ferryTime,beaconTurn}) };
+  const visibility=()=> (last?.beacon?'1':'0') + cutaways.map(({node})=>node.visible?'1':'0').join('');
+  return { sync,tick,scenery,visibility,diagnostics:() => ({...last,ferryProgress:ferryTime,beaconTurn}) };
 }

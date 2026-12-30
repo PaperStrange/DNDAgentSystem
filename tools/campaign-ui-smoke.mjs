@@ -135,13 +135,26 @@ try {
     await control(host, 'play-menu').click(); await host.locator('#visual-style').selectOption('pixel'); await host.keyboard.press('Escape');
     await capture(host, 'pixel-movement-desktop', false); await capture(guest, 'pixel-movement-mobile-zh', false);
     await journey.act(host, { type: 'move', x: initial.x, y: initial.y }); assert.deepEqual((await journey.view()).me.position, initial, 'Keyboard movement remains authoritative after style switching');
+    // A scaled canvas has different pointer coordinates from its CSS tiles.
+    // Click through the real UI in both directions, as with keyboard movement.
+    await host.evaluate(() => { document.documentElement.style.zoom = '150%'; });
+    await control(host, 'center-map').click();
+    for (const tile of [{ x: initial.x - 1, y: initial.y }, initial]) {
+      const point = await host.locator('.tactical-canvas').evaluate((canvas, tile) => {
+        const rect = canvas.getBoundingClientRect(), { width, height } = window.__campaignApp.state.view.game.map;
+        return { x: rect.left + (tile.x + .5) * rect.width / width, y: rect.top + (tile.y + .5) * rect.height / height };
+      }, tile);
+      await changed(host, () => host.mouse.click(point.x, point.y));
+      assert.deepEqual((await journey.view()).me.position, tile, 'Pointer movement follows rendered cells at 150% zoom');
+    }
+    await host.evaluate(() => { document.documentElement.style.zoom = ''; });
     await control(host, 'play-menu').click(); await host.locator('#visual-style').selectOption('tabletop'); await host.keyboard.press('Escape');
     await control(host, 'action-attack').click();
     const targetId = (await journey.view()).actors.find(actor => actor.kind === 'monster' && !actor.dead).id;
     await host.locator('#action-target').selectOption(targetId); await capture(host, 'tabletop-selected-target', false);
     assert.equal(await host.locator('#action-target').inputValue(), targetId);
     assert.deepEqual(errors, [], 'No browser runtime errors');
-    await writeFile(join(artifacts, 'result.json'), JSON.stringify({ passed: true, scope: 'presentation', completedAt: new Date().toISOString(), elapsedSeconds: Math.round((Date.now() - startedAt) / 1000), presentationModes: ['pixel', 'tabletop'], localPresentationIsolation: true, realKeyboardMoves: 2, explorationEndTurnHidden: true }, null, 2));
+    await writeFile(join(artifacts, 'result.json'), JSON.stringify({ passed: true, scope: 'presentation', completedAt: new Date().toISOString(), elapsedSeconds: Math.round((Date.now() - startedAt) / 1000), presentationModes: ['pixel', 'tabletop'], localPresentationIsolation: true, realKeyboardMoves: 2, zoomedPointerMoves: 2, explorationEndTurnHidden: true }, null, 2));
     for (const context of contexts) await context.tracing.stop(); console.log('Campaign presentation checks passed: scoped local preference, keyboard focus/movement, contextual controls and accessible two-mode views.');
   } else {
   const coverage = await journey.run(); assert(coverage.reactions > 0, 'A real reaction/initiative decision must be exercised'); assert(coverage.rests > 0, 'Real rests must be exercised');

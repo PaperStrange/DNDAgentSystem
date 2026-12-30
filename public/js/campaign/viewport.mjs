@@ -12,7 +12,7 @@ export function createViewport({ state, t, onTile, onFallback }) {
   announcement.setAttribute('role', 'status');
   node.append(frame, announcement);
   const cameras = new Map();
-  let map = null, key = '', stage, announcementTimer, oldMember, chapter, tools, style;
+  let map = null, key = '', stage, announcementTimer, oldMember, chapter, tools, style, restoring = false;
 
   function remember() {
     if (style) cameras.set(style, { zoom: state.zoom, overview: state.overview, scroll: state.mapScroll });
@@ -94,13 +94,14 @@ export function createViewport({ state, t, onTile, onFallback }) {
     const memberId = stage !== 'welcome' ? view?.me?.id : null;
     const game = playing || stage === 'camp' ? view.game : reedwakePreview(roster, memberId);
     const options = {
-      stage, roster, memberId, presetId: roster?.find(member => member.id === memberId)?.presetId,
+      stage, roster, memberId, restoring, presetId: roster?.find(member => member.id === memberId)?.presetId,
       visualStyle: style, locale: state.locale, t, version: view?.campaign?.version || 0,
       action: state.action, selection: state.tile || game?.me?.position, targetId: state.targetId,
       zoom: state.zoom, overview: state.overview, scroll: state.mapScroll,
       onScroll: value => { state.mapScroll = value; }, onCamera,
       onTile: point => { if (stage === 'play') onTile(point); }, onSelection,
     };
+    restoring = false;
     const nextKey = style === 'diorama' ? style : playing ? [style, chapter, state.zoom, game.map.rows.join('')].join('|') : style + '|camp';
     node.setAttribute('aria-label', playing ? t('mapLabel') : t('locationName'));
     if (map && key === nextKey) map.update?.(game, options);
@@ -132,5 +133,5 @@ export function createViewport({ state, t, onTile, onFallback }) {
     clearTimeout(announcementTimer); map?.dispose();
     node.remove(); map = null;
   }
-  return { node, show, center, cameraButtons, reset, dispose, get map() { return map; } };
+  return { node, show, center, cameraButtons, reset, restore() { restoring = true; }, dispose, get map() { return map; } };
 }

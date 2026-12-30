@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createArtLab } from '../../server/campaign/art-lab.mjs';
+import { createSoloClient } from '../../public/js/campaign/solo.mjs';
 import { fixture } from './transport-fixture.mjs';
 
 const preview = options => createArtLab({ solo: true, ...options });
@@ -91,9 +92,53 @@ test('solo hands control to the target of an initiative swap and back to the act
   for (let i = 0; i < 2; i++) act(fighter, { type: 'move', x: 13, y: 5 });
   const offer = act(rogue, { type: 'initiative-swap', targetId: cleric });
   assert.equal(offer.selectedMemberId, cleric);
+  // A stale portrait click must not leave the pending response inaccessible.
+  const stale = api.dispatch({ op: 'select', sessionId, memberId: rogue });
+  assert.equal(stale.body.view.me.id, cleric);
   const agreed = act(cleric, { type: 'reaction', reactionId: offer.view.game.reaction.id, accept: true });
   assert.equal(agreed.view.game.reaction, null);
   assert.equal(agreed.selectedMemberId, agreed.view.game.turn.memberId);
+});
+
+test('solo refresh recovers lost responses after a handoff and reset without replaying commands', async () => {
+  let now = 0, drop = false, last;
+  const api = preview({ now: () => now, ttlMs: 500 });
+  const client = createSoloClient(async (path, options) => {
+    assert.equal(path, '/api/solo');
+    const message = JSON.parse(options.body);
+    const { status, body } = api.dispatch(message);
+    if (message.op === 'refresh') {
+      assert.equal(message.memberId, undefined);
+      assert.equal(message.action, undefined);
+    }
+    last = body;
+    if (drop) { drop = false; throw new Error('Connection interrupted after commit'); }
+    return { ok: status === 200, json: async () => body };
+  });
+  const start = await client.run('create');
+  const [fighter, rogue, cleric] = start.view.campaign.members.map(m => m.id);
+  const act = (memberId, action) => client.run('act', { memberId, action });
+  for (let i = 0; i < 2; i++) assert.ok((await act(fighter, { type: 'move', x: 13, y: 5 })).ok);
+  await client.run('select', { memberId: rogue });
+  drop = true;
+  const offer = await act(rogue, { type: 'initiative-swap', targetId: cleric });
+  assert.equal(offer.code, 'SOLO_OFFLINE');
+  const committed = last;
+  now += 50;
+  const recovered = await client.run('refresh');
+  assert.deepEqual(last, committed, 'recovering the response preserves version, selected hero, journal and expiry');
+  assert.equal(recovered.view.me.id, cleric);
+  const agreed = await act(cleric, { type: 'reaction', reactionId: recovered.view.game.reaction.id, accept: true });
+  assert.equal(agreed.view.game.reaction, null);
+  assert.equal(agreed.view.me.id, agreed.view.game.turn.memberId);
+  drop = true;
+  assert.equal((await client.run('reset')).code, 'SOLO_OFFLINE');
+  assert.equal(last.sessionId, committed.sessionId);
+  const reset = await client.run('refresh');
+  assert.deepEqual(reset.view.game, start.view.game);
+  now = last.expiresAt;
+  assert.equal((await client.run('refresh')).code, 'SESSION_NOT_FOUND');
+  assert.equal(client.active, false);
 });
 
 test('solo renews its 45-minute idle timeout only after valid requests and isolates the comparison lab', () => {
@@ -104,6 +149,8 @@ test('solo renews its 45-minute idle timeout only after valid requests and isola
   const initial = api.dispatch({ op: 'create' }).body;
   const { sessionId, selectedMemberId: memberId, expiresAt } = initial;
   assert.equal(expiresAt, 45 * 60 * 1000);
+  assert.equal(api.dispatch({ op: 'refresh', sessionId, memberId }).body.code, 'INVALID_REQUEST');
+  assert.equal(lab.dispatch({ op: 'refresh', sessionId }).body.code, 'INVALID_REQUEST');
   assert.equal(lab.dispatch({ op: 'reset', sessionId }).status, 404);
   assert.equal(api.dispatch({ op: 'reset', sessionId: lab.dispatch({ op: 'create' }).body.sessionId }).status, 404);
   now = expiresAt - 1;

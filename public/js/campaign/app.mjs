@@ -81,6 +81,7 @@ export function mountCampaignApp(root, net = new Net()) {
       if (op === 'create' || op === 'reset') {
         world.reset(); resetActions(); clearFeedback(); closeDialog();
       }
+      if (op === 'refresh') { reconnecting = true; resetActions(); closeDialog(); }
       if (op === 'act') { clearAction(); state.action = 'move'; }
       receiveCampaign(result.view);
     } else if (result.code === 'SESSION_NOT_FOUND') {
@@ -761,7 +762,7 @@ export function mountCampaignApp(root, net = new Net()) {
       const error = el('div', 'action-error'); error.setAttribute('role', 'alert');
       error.appendChild(el('p', '', state.error));
       if (state.errorCode === 'SOLO_OFFLINE') {
-        error.appendChild(button(t('refreshParty'), () => preview('select', { memberId: state.view.me.id }), { className: 'small', icon: 'turnRight', key: 'refresh-party' }));
+        error.appendChild(button(t('refreshParty'), () => preview('refresh'), { className: 'small', icon: 'turnRight', key: 'refresh-party' }));
       } else error.appendChild(iconButton(t('close'), () => { state.error = ''; render(); }, { className: 'ghost small', icon: 'close', key: 'dismiss-error' }));
       dock.appendChild(error);
     }
@@ -1018,6 +1019,10 @@ export function mountCampaignApp(root, net = new Net()) {
     if (isSolo()) {
       main.classList.add('solo-ending');
       const after = el('div', 'ending-actions');
+      if (state.errorCode === 'SOLO_OFFLINE') {
+        after.append(el('p', 'muted', t('soloOffline')),
+          button(t('refreshParty'), () => preview('refresh'), { className: 'wide', icon: 'turnRight', key: 'refresh-party' }));
+      }
       after.append(el('p', 'muted', t('noPermanentSave')),
         button(t('soloReplay'), () => preview('reset'), { className: 'primary wide', icon: 'turnRight', key: 'solo-replay', disabled: state.previewPending }),
         button(t('newParty'), hostAdventure, { className: 'wide', icon: 'users', key: 'create-campaign' }),
@@ -1033,10 +1038,10 @@ export function mountCampaignApp(root, net = new Net()) {
     growth.append(el('h2', '', t('growthTitle')), el('p', 'muted small', t('growthCopy')));
     if (advancement?.targetLevel) growth.appendChild(el('span', 'badge gold', t('level', { level: advancement.targetLevel })));
     const changes = el('ul', 'growth-list'); for (const change of Array.isArray(advancement?.changes) ? advancement.changes : advancement?.changes ? [advancement.changes] : []) changes.appendChild(el('li', '', local(change.text || change))); growth.appendChild(changes);
-    const preview = advancement?.previews?.find(item => item.id === game()?.me?.id);
-    if (preview?.hpIncrease) changes.appendChild(el('li', '', t('hpIncrease', { value: preview.hpIncrease })));
-    for (const feature of preview?.newFeatures || []) changes.appendChild(el('li', '', local(RULE_LABELS[feature]) || t(feature)));
-    for (const [level, maximum] of Object.entries(preview?.maxSpellSlots || {})) if (maximum > (game()?.me?.maxSpellSlots?.[level] || 0)) changes.appendChild(el('li', '', t('newSpellSlots', { level, value: maximum })));
+    const levelPreview = advancement?.previews?.find(item => item.id === game()?.me?.id);
+    if (levelPreview?.hpIncrease) changes.appendChild(el('li', '', t('hpIncrease', { value: levelPreview.hpIncrease })));
+    for (const feature of levelPreview?.newFeatures || []) changes.appendChild(el('li', '', local(RULE_LABELS[feature]) || t(feature)));
+    for (const [level, maximum] of Object.entries(levelPreview?.maxSpellSlots || {})) if (maximum > (game()?.me?.maxSpellSlots?.[level] || 0)) changes.appendChild(el('li', '', t('newSpellSlots', { level, value: maximum })));
     growth.appendChild(button(t(ownMember()?.confirmed ? 'growthConfirmed' : 'confirmGrowth'), () => campaignCommand('level-confirm'), { className: 'primary wide', icon: 'check', disabled: ownMember()?.confirmed, key: 'level-confirm' }));
     const company = el('section', 'panel'); company.append(el('h3', '', t('party')), renderParty({ showConfirmed: true }));
     const allConfirmed = campaign().members?.every(member => member.confirmed);
@@ -1097,6 +1102,7 @@ export function mountCampaignApp(root, net = new Net()) {
     if (destroyed || !view?.campaign) return;
     const changedChapter = view.campaign.id !== campaign()?.id || view.game?.episode?.id !== game()?.episode?.id;
     const changedContext = changedChapter || view.game?.phase !== game()?.phase;
+    if (reconnecting) world.restore();
     if (changedChapter || reconnecting) clearFeedback();
     else trackFeedback(game(), view.game);
     reconnecting = false;

@@ -1,6 +1,53 @@
+// SVGRenderer places SVGObjects between faces using the same depth sort as
+// geometry. Keep the light on its parent (even aboard a moving boat), then
+// project its world-space radius into the current viewBox after each paint.
+let serial = 0;
+function lamplight(T, SVGObject) {
+  const lamps = new WeakMap(), vector = new T.Vector3();
+  const svg = tag => document.createElementNS('http://www.w3.org/2000/svg',tag);
+  function halo(parent,x,y,z,size,tint='#ff952d',opacity=.86) {
+    const node = svg('g'), gradient = svg('radialGradient'), disc = svg('circle');
+    gradient.id = 'lantern-halo-' + ++serial;
+    for(const [offset,alpha] of [[0,.97],[.18,.47],[.53,.11],[1,0]]) {
+      const stop = svg('stop');
+      stop.setAttribute('offset',offset);
+      stop.setAttribute('stop-color',tint);
+      stop.setAttribute('stop-opacity',alpha * opacity);
+      gradient.append(stop);
+    }
+    disc.setAttribute('fill','url(#'+gradient.id+')');
+    node.append(gradient,disc);
+    const light = new SVGObject(node);
+    light.position.set(x,y,z);
+    parent.add(light);
+    lamps.set(node,{disc,light,size});
+    return light;
+  }
+  function afterRender(surface,camera,w,h) {
+    for(const node of surface.querySelectorAll('g')) {
+      const lamp=lamps.get(node);
+      if(!lamp)continue;
+      const matrix=lamp.light.matrixWorld;
+      const depth=camera.isPerspectiveCamera ? -vector.setFromMatrixPosition(matrix).applyMatrix4(camera.matrixWorldInverse).z : 1;
+      const radius=lamp.size*matrix.getMaxScaleOnAxis()*w*.25*camera.projectionMatrix.elements[0]/depth;
+      lamp.disc.setAttribute('r', Math.min(radius,w+h).toFixed(2));
+    }
+    if (camera.isPerspectiveCamera) {
+      const horizon=vector.set(.493,.045,-.862).add(camera.position).project(camera);
+      const x=Math.round((horizon.x+1)*w/2),y=Math.round((1-horizon.y)*h/2);
+      surface.style.backgroundImage='radial-gradient(circle at '+x+'px '+y+'px,#fff9c1 0%,#ffab70 4%,#d36d67 10%,transparent 24%),linear-gradient(#38375e,#a76275 '+y+'px,#313353)';
+    } else {
+      surface.style.backgroundImage='radial-gradient(ellipse at 56% 28%,#45617a,#1f3146 62%,#0f1b2c)';
+    }
+  }
+  return {halo,afterRender};
+}
+
 // Lightweight jointed shapes for the SVG scene, asset failures and the
 // additional characters and landmarks of the later chapters.
-export function woodcuts({THREE, mesh, material, box, cylinder, cone, sphere}, animations, pickables) {
+export function woodcuts(kit, animations, pickables, SVGObject) {
+  const {THREE, mesh, material, box, cylinder, cone, sphere, bright, software, strut, group} = kit;
+  const lights=software && SVGObject ? lamplight(THREE,SVGObject) : {};
   function tag(group,data) { group.userData.cell={...data.position}; pickables.push(group); }
   function tree(parent,x,z,seed,fruit=false){
     const g=new THREE.Group();g.position.set(x+.5,0,z+.5);parent.add(g);
@@ -38,31 +85,101 @@ export function woodcuts({THREE, mesh, material, box, cylinder, cone, sphere}, a
     }
     if(data)tag(g,{...data,position});return g;
   }
-  function human(parent,preset,npc=false){
-    const g=new THREE.Group();parent.add(g);const coat=npc?({keeper:'#b29968',grower:'#789158',rafter:'#6493a1',scholar:'#9b8aab',mender:'#b88996',warden:'#a87b51'})[preset]||'#99835b':({fighter:'#3867a9',rogue:'#ad4c35',cleric:'#eee1c3'})[preset]||'#698b91';
-    for(const xx of [-.11,.11]){cylinder(g,'#594b37',xx,.19,0,.065,.075,.35);box(g,'#4c4032',xx,.055,.06,.15,.10,.24);}
-    cone(g,coat,0,.49,0,.25,.52);sphere(g,'#d4ad82',0,.90,.025,.16);
-    for(const xx of [-.24,.24]){const arm=cylinder(g,coat,xx,.52,0,.065,.075,.35);arm.rotation.z=xx*.9;sphere(g,'#d4ad82',xx,.35,.035,.07);}
-    for(const xx of [-.05,.05])sphere(g,'#3a352c',xx,.93,.171,.016);
-    if(!npc&&preset==='fighter'){
-      sphere(g,'#849e9d',0,1.01,-.015,.18,[1,.65,1]);box(g,'#c49b78',0,1.12,-.02,.055,.20,.19);
-      // Two-handed sword and traveling cape, never a shield.
-      const cape=box(g,'#234578',0,.48,-.19,.47,.68,.055);cape.rotation.x=.16;
-      const blade=box(g,'#e6eef3',-.11,.68,.27,.08,.72,.035);blade.rotation.z=.58;box(g,'#e3b654',.09,.40,.27,.26,.046,.065).rotation.z=.58;
-    }else if(!npc&&preset==='rogue'){
-      cone(g,'#ad4c35',0,1.05,-.03,.22,.31);box(g,'#2c4347',0,.86,.15,.22,.09,.06);
-      const bow=mesh(g,'TorusGeometry',[.25,.023,5,16,Math.PI], '#c19d61',.30,.60,0);bow.rotation.z=-Math.PI/2;
-      const quiver=cylinder(g,'#725c3f',-.11,.61,-.22,.065,.08,.38);quiver.rotation.z=-.25;
-    }else if(!npc&&preset==='cleric'){
-      sphere(g,'#e0d5b4',0,1.015,-.035,.20,[1,.65,1]);box(g,'#bb9b57',0,.62,.22,.045,.25,.03);box(g,'#bb9b57',0,.65,.22,.17,.045,.03);
-      const shield=cylinder(g,'#d5c599',-.28,.50,.13,.20,.20,.05);shield.rotation.x=Math.PI/2;box(g,'#e9dfbb',-.28,.52,.17,.035,.25,.02);box(g,'#e9dfbb',-.28,.55,.17,.16,.035,.02);
-      cylinder(g,'#967945',.30,.59,0,.025,.025,.48);sphere(g,'#c6b275',.30,.86,0,.10);
-    }else if(npc){
-      sphere(g,preset==='keeper'||preset==='scholar'?'#c5bf9e':'#67523a',0,1.01,-.025,.17,[1,.55,1]);
-      if(preset==='grower'){cylinder(g,'#d2b576',0,1.035,0,.28,.28,.035);cone(g,'#b89c66',0,1.12,0,.18,.18);}
-      if(preset==='rafter'||preset==='warden')cylinder(g,'#b79b64',.30,.61,0,.025,.035,1.2);
-      if(preset==='scholar'||preset==='mender')box(g,'#d6bd83',0,.48,.22,.28,.20,.07);
-      if(preset==='keeper')box(g,'#d8c79a',0,.46,.19,.25,.34,.025);
+  function human(parent,preset,npc=false) {
+    const g=group(parent);
+    const coat=npc ? ({keeper:'#4f6475',grower:'#72934f',rafter:'#6493a1',scholar:'#9672a9',mender:'#eee2b2',warden:'#a87b51'})[preset] || '#97734f' :
+      ({fighter:'#295aab',rogue:'#a53627',cleric:'#eee1c3'})[preset] || '#698b91';
+    const trim=({fighter:'#3653a1',rogue:'#d95430',cleric:'#246161',keeper:'#963930',mender:'#2a8491'})[preset] || '#815235';
+    const hair=({fighter:'#593138',rogue:'#79392a',cleric:'#ffe9a4',keeper:'#d4c8c4',mender:'#472532'})[preset] || '#5b3936';
+    const skin=({fighter:'#edac81',rogue:'#ffc08e',cleric:'#ffdab0',keeper:'#daad83',mender:'#c9815b'})[preset] || '#efb388';
+    const leather='#562e2a', gold='#e8ae4f';
+    const facet=(c,x,y,z,sx,sy,sz)=>mesh(g,'IcosahedronGeometry',[1,0],c,x,y,z,[sx,sy,sz]);
+    if(software) {
+      const contact=mesh(g,'CircleGeometry',[1,10],bright('#473239'),0,.014,0,[.397,.27,1]);
+      contact.rotation.x=-Math.PI/2;
+      // The ground sorts first in SVG. A shadow must never cover a boot or
+      // become a second, wider hit target when selecting a miniature.
+      contact.renderOrder=-3;
+      contact.raycast=()=>{};
+    }
+    for(const side of [-1,1]) {
+      const x=side*.105;
+      cylinder(g,leather,x,.19,0,.068,.07,.346);
+      box(g,'#37232a',x,.065,.037,.135,.11,.214).rotation.y=side*.09;
+      cylinder(g,'#965132',x,.202,0,.08,.071,.065);
+    }
+    const robe=preset==='cleric' || preset==='mender';
+    cylinder(g,coat,0,robe?.41:.472,0,.154,.232,robe?.498:.37);
+    cylinder(g,leather,0,.471,0,.201,.21,.066);
+    box(g,gold,0,.475,.189,.094,.061,.032);
+    for (const side of [-1,1]) {
+      const x=side*.224;
+      const arm=cylinder(g,coat,x,.533,.027,.073,.069,.312);
+      arm.rotation.set(-.36,0,side*.241);
+      facet(preset==='fighter'?'#a5bace':trim,side*.208,.675,0,.115,.092,.138);
+      facet(skin,side*.261,.395,.115,.076,.089,.079);
+    }
+    cylinder(g,trim,0,.713,0,.191,.234,.118);
+    facet(gold,0,.682,.203,.047,.062,.04);
+    // Oversized brows, locks and bright catchlights keep expressions readable
+    // at the scale of a single square, even without texture sampling.
+    sphere(g,hair,0,.966,-.047,.252,[1,1,.94]);
+    sphere(g,skin,0,.919,.087,.211,[1,.973,.856]);
+    for(const side of [-1,1]) {
+      const x=.075*side;
+      facet(bright('#3d2024'),x,.92,.248,.028,.046,.021);
+      facet(bright('#ffebbf'),x-.006,.935,.265,.012,.012,.01);
+      box(g,hair,x,.979,.242,.072,.014,.012).rotation.z=side*-.131;
+      facet('#dd7d65',side*.121,.865,.208,.034,.016,.012);
+      facet(skin,side*.207,.905,.029,.047,.06,.05);
+      facet(hair,side*.168,1.035,.105,.083,.152,.093).rotation.z=side*.359;
+    }
+    box(g,'#994737',.003,.832,.227,.038,.01,.012);
+    for(const side of [-1,1])facet(hair,side*.061,1.093,.165,.106,.105,.067).rotation.z=-.46;
+    if(!npc && preset==='fighter') {
+      facet(hair,-.062,1.217,-.142,.161,.175,.161);
+      facet(gold,-.062,1.167,-.111,.167,.052,.153);
+      box(g,'#203464',0,.489,-.195,.451,.619,.043).rotation.x=.185;
+      // The blade crosses the chest beneath the face.
+      strut(g,'#cfdeef',[-.264,.39,.19],[.207,.742,.326],.064,.033,4);
+      strut(g,gold,[-.293,.509,.219],[-.152,.319,.219],.024);
+      strut(g,leather,[-.377,.31,.161],[-.255,.405,.197],.027);
+    } else if(!npc && preset==='rogue') {
+      sphere(g,trim,0,1.027,-.068,.302,[1,1,.87]);
+      for(const side of [-1,1])facet(trim,side*.213,.968,.104,.082,.246,.093).rotation.z=side*.217;
+      const bow=mesh(g,'TorusGeometry',[.263,.023,5,16,Math.PI],'#e4ae5f',.318,.564,.095);
+      bow.rotation.z=-Math.PI/2;
+      strut(g,'#ecd5ad',[.318,.301,.095],[.318,.827,.095],.005);
+      cylinder(g,leather,-.119,.618,-.229,.076,.085,.4).rotation.z=-.25;
+    } else if(!npc && preset==='cleric') {
+      for(const side of [-1,1]) {
+        facet(hair,.203*side,.82,-.067,.093,.32,.134);
+        facet(skin,.237*side,.94,.052,.097,.051,.032).rotation.z=side*.58;
+      }
+      facet(gold,0,1.118,.195,.045,.081,.031);
+      const shield=cylinder(g,gold,-.28,.491,.201,.225,.225,.057);
+      shield.rotation.x=Math.PI/2;
+      cylinder(g,'#21515b',-.28,.491,.24,.184,.184,.04).rotation.x=Math.PI/2;
+      facet(gold,-.28,.49,.269,.082,.134,.024);
+      cylinder(g,leather,.278,.541,.159,.025,.027,1.058);
+      facet(gold,.278,1.087,.159,.093,.135,.092);
+      facet(bright('#89e5e3'),.278,1.089,.216,.067,.096,.052);
+    } else if(npc) {
+      if(preset==='keeper' || preset==='mender') {
+        sphere(g,trim,0,1.109,-.045,.27,[1,.491,.926]);
+        cylinder(g,trim,0,1.084,-.011,.267,.277,.078);
+        if(preset==='keeper') {
+          facet(hair,0,.793,.141,.191,.155,.102);
+          facet(bright('#ffe690'),-.288,.297,.146,.088,.115,.079);
+        } else {
+          facet(hair,.093,1.229,-.049,.132,.143,.131);
+          cylinder(g,'#1f5378',.263,.233,.175,.141,.17,.243);
+          cylinder(g,gold,.263,.37,.175,.158,.147,.045);
+        }
+      }
+      if(preset==='grower'){cylinder(g,'#d2b576',0,1.128,0,.306,.306,.035);cone(g,'#b89c66',0,1.212,0,.182,.162);}
+      if(preset==='rafter'||preset==='warden')cylinder(g,'#b79b64',.307,.61,0,.025,.035,1.2);
+      if(preset==='scholar')box(g,'#d6bd83',0,.48,.22,.28,.20,.07);
     }
     return g;
   }
@@ -92,5 +209,5 @@ export function woodcuts({THREE, mesh, material, box, cylinder, cone, sphere}, a
     }
     return g;
   }
-  return { human, creature, prop, tree };
+  return { human, creature, prop, tree, ...lights };
 }
