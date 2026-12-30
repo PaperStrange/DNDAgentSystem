@@ -20,6 +20,7 @@ const data=await mkdtemp(join(tmpdir(),'reedwake-'));
 await mkdir(dir,{recursive:true});
 const start=Date.now(),checks=[],messages=[];
 const recording=process.env.DND_RECORD_SHOWCASE==='1';
+const reduced=process.env.DND_STILL_SHOWCASE==='1';
 const server=spawn(process.execPath,['tools/showcase.mjs'],{
   env:{...process.env,DND_DATA_DIR:data,DND_PORT:String(port),DND_OFFLINE:'1',DND_PAYMENTS_ENABLED:'0',DND_ENABLE_LEGACY:'0'},
   stdio:['ignore','pipe','pipe'],
@@ -53,7 +54,7 @@ try {
   browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,
     args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const viewport={width:1440,height:900};
-  context=await browser.newContext({viewport,locale:'en-US',serviceWorkers:'allow',reducedMotion:'no-preference',
+  context=await browser.newContext({viewport,locale:'en-US',serviceWorkers:'allow',reducedMotion:reduced?'reduce':'no-preference',
     ...(recording?{recordVideo:{dir,size:viewport}}:{})});
   page=await context.newPage();
   page.setDefaultTimeout(35000);
@@ -132,6 +133,7 @@ try {
   await page.waitForFunction(()=>window.__campaignApp.map.diagnostics().crossing.ferryProgress===1,null,{timeout:60000});
   assert.equal((await mix()).arrivals,1);
   assert.equal((await diag()).id,first.id);
+  await shot('arrival');
   await button('map-overview').click();await shot('ferry');
   await button('map-overview').click();
   await page.locator('#ui-language').selectOption('zh-CN');
@@ -152,8 +154,24 @@ try {
   const game=await journey.view();
   assert(journal.includes(game.episode.summary.en));
   assert(journal.includes(game.chronicle.find(e=>e.args.targetId==='p0-keeper' && e.reply).reply.en));
+  // Lose the response *after* the server has restarted the game. The
+  // recovery button must read the new state without submitting reset twice.
+  const operations=[];
+  await page.route('**/api/solo',async route=>{
+    const op=route.request().postDataJSON().op;
+    operations.push(op);
+    if(op==='reset') {
+      const response=await route.fetch();
+      assert(response.ok());
+      return route.fulfill({status:200,contentType:'application/json',body:'{'});
+    }
+    return route.continue();
+  });
   await button('solo-replay').click();
+  await button('refresh-party').click();
   await page.waitForFunction(()=>window.__campaignApp.state.view.game.phase==='exploration');
+  await page.unroute('**/api/solo');
+  assert.deepEqual(operations,['reset','refresh']);
   await ready();
   assert.equal((await diag()).crossing.ferry,false);
   assert.equal((await mix()).arrivals,1);
@@ -161,6 +179,42 @@ try {
   assert(keys.some(k=>k.endsWith('/js/campaign/diorama.mjs')));
   assert(!keys.some(k=>/\/api\/|[?]/.test(k)));
   progress('playthrough, one arrival, journal, replay, cache privacy');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await button('rotate-left').click();
+  const pose=(await diag()).camera;
+  const version=await page.evaluate(()=>window.__campaignApp.state.view.campaign.version);
+  const world=await journey.view();
+  for(const style of ['pixel','tabletop','diorama']) {
+    await button('play-menu').click();
+    await page.locator('#visual-style').selectOption(style);
+    await page.keyboard.press('Escape');
+    if(style==='diorama')await ready(6);
+    else await page.waitForFunction(v=>window.__campaignApp.map.diagnostics().lastRenderedVersion===v,version);
+    assert.deepEqual(await journey.view(),world);
+    await shot(style);
+  }
+  const fresh=await diag();
+  assert.notEqual(fresh.id,first.id);
+  assert.equal(fresh.camera.azimuth,pose.azimuth);
+  await page.waitForTimeout(500);
+  assert.equal((await diag()).renderCount,fresh.renderCount,'reduced motion must settle');
+  await page.locator('.diorama-canvas canvas').evaluate(canvas=>{
+    canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+  });
+  await page.waitForFunction(()=>{
+    const d=window.__campaignApp.map.diagnostics();
+    return d.ready && d.renderer==='svg-three';
+  });
+  assert.deepEqual(await journey.view(),world);
+  assert.equal((await diag()).id,fresh.id);
+  assert.equal(await page.locator('.diorama-canvas svg').count(),1);
+  assert.equal(await page.locator('.diorama-canvas canvas').count(),0);
+  assert.equal(await page.locator('.scene-markers').count(),1);
+  await shot('software');
+  await act({type:'move',x:world.me.position.x-1,y:world.me.position.y});
+  assert.equal((await journey.view()).me.position.x,world.me.position.x-1);
+  assert.equal((await mix()).arrivals,1);
+  progress('live styles, reduced motion, graphics recovery and keyboard input');
   assert.deepEqual(messages,[]);
   await writeFile(join(dir,'result.json'),JSON.stringify({passed:true,checks,elapsedSeconds:Math.round((Date.now()-start)/1000),first,actions:journey.coverage.actions},null,2));
 } catch(e) {
