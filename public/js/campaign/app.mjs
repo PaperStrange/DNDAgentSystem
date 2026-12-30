@@ -496,7 +496,7 @@ export function mountCampaignApp(root, net = new Net()) {
   function journal({ full = false } = {}) {
     const panel = el('section', full ? 'chronicle-paper' : 'journal-panel');
     if (!full) { const head = el('div', 'journal-header'); head.append(glyph('book'), el('h2', '', t('journal'))); panel.appendChild(head); }
-    const entries = el('div', full ? 'chronicle-entries' : 'journal-entries'); entries.tabIndex = 0; entries.setAttribute('aria-label', t('journal'));
+    const entries = el('div', full ? 'chronicle-entries' : 'journal-entries'); entries.tabIndex = 0; entries.setAttribute('role', 'region'); entries.setAttribute('aria-label', t('journal'));
     const logs = game()?.chronicle || [];
     if (!logs.length) entries.appendChild(el('p', 'muted small', t('noEvents')));
     for (const entry of full ? logs : logs.slice(-12).reverse()) { const text = logText(entry); if (text) entries.appendChild(el('p', 'journal-entry' + (entry.important ? ' important' : ''), text)); }
@@ -916,9 +916,9 @@ export function mountCampaignApp(root, net = new Net()) {
       }, { className: 'party-chip' + (current.turn?.actorId === actor.id ? ' current' : '') + (mine ? ' mine' : ''), key: 'party-' + actor.id });
       chip.replaceChildren();
       chip.title = t(canSelect ? 'soloSwitch' : 'inspectHero', { name });
-      const health = actor.hp + ' / ' + actor.maxHp + ' ' + t('hp');
-      const description = [chip.title, t(actor.classId), health, status, mine && t(isSolo() ? 'currentHero' : 'you')].filter(Boolean);
-      chip.setAttribute('aria-label', description.join(' · '));
+      // Keep the visible name and HP in the button's accessible name. Extra
+      // context belongs after the numbers so voice commands match the card.
+      const description = [t('hp'), t(actor.classId), mine && t(isSolo() ? 'currentHero' : 'you'), chip.title].filter(Boolean);
       const avatar = el('span', 'party-portrait'); avatar.appendChild(playerPortrait(actor.classId, 130));
       const info = el('span', 'party-chip-info');
       const label = el('span', 'party-chip-name', name), row = el('span', 'party-vitals');
@@ -928,7 +928,7 @@ export function mountCampaignApp(root, net = new Net()) {
       info.append(label, row);
       if (mine) chip.appendChild(glyph('star'));
       if (status) chip.appendChild(el('span', 'party-chip-condition', status));
-      chip.append(avatar, info); party.appendChild(chip);
+      chip.append(avatar, info, el('span', 'visually-hidden', description.join(' · '))); party.appendChild(chip);
     }
     return party;
   }

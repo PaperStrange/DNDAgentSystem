@@ -1,17 +1,24 @@
 // The game requires a live server. Only public application files may be cached:
 // never accounts, campaign snapshots, purchase status, or authenticated requests.
-const CACHE = 'lantern-road-shell-v2';
+const CACHE = 'lantern-road-shell-v3';
 const SHELL = [
   '/', '/index.html', '/campaign.html', '/rules.html', '/manifest.webmanifest',
   '/css/campaign.css', '/js/net.mjs', '/js/identity-storage.mjs',
   '/js/campaign/app.mjs', '/js/campaign/ui.mjs', '/js/campaign/canvas.mjs', '/js/campaign/i18n.mjs',
   '/js/campaign/storybook.mjs', '/js/campaign/diorama.mjs',
+  '/js/campaign/audio.mjs', '/js/campaign/solo.mjs', '/js/campaign/viewport.mjs',
+  '/js/campaign/cast.mjs', '/js/campaign/estuary.mjs', '/js/campaign/guide.mjs',
+  '/js/campaign/landing.mjs', '/js/campaign/landscape.mjs', '/js/campaign/moments.mjs',
+  '/js/campaign/sculpt.mjs', '/js/campaign/view-camera.mjs', '/js/campaign/woodcuts.mjs',
+  '/shared/reedwake.mjs',
   '/js/campaign-art.mjs', '/js/campaign-tabletop.mjs', '/shared/campaign-content.mjs', '/shared/campaign-contract.mjs', '/shared/campaign-messages.mjs',
 ];
 const HTML = new Set(['/', '/index.html', '/campaign.html', '/rules.html']);
 function cacheable(request, url) {
   return request.method === 'GET' && url.origin === self.location.origin && !request.headers.has('authorization') &&
-    (SHELL.includes(url.pathname) || url.pathname.startsWith('/assets/campaign/'));
+    !request.headers.has('range') &&
+    (SHELL.includes(url.pathname) || url.pathname.startsWith('/assets/campaign/') ||
+     url.pathname.startsWith('/vendor/three/') && url.pathname.endsWith('.js'));
 }
 function keyFor(url) {
   // Invitations and purchase-return parameters must not remain in cache keys.

@@ -41,6 +41,9 @@ test('service worker never intercepts private, authenticated, cross-origin, or l
     new Request('https://game.example/api/pilot/status?campaignId=private'),
     new Request('https://game.example/api/pilot/metrics'),
     new Request('https://game.example/api/art-lab?sessionId=private'),
+    new Request('https://game.example/api/solo?sessionId=private'),
+    new Request('https://game.example/api/campaign-features'),
+    new Request('https://game.example/assets/campaign/sound/road.mp3', {headers:{range:'bytes=0-4096'}}),
     new Request('https://game.example/ws'),
     new Request('https://other.example/campaign.html'),
     new Request('https://game.example/campaign.html', { headers: { authorization:'Bearer test-token' } }),
@@ -75,7 +78,7 @@ test('activation clears old product caches without deleting other applications',
   const w = worker(); let task;
   w.listeners.get('activate')({waitUntil:value=>{task=value;}});
   await task;
-  assert.deepEqual(w.deleted,['dnd-shell-v3','lantern-road-shell-old','lantern-road-shell-v1']);
+  assert.deepEqual(w.deleted,['dnd-shell-v3','lantern-road-shell-old','lantern-road-shell-v1','lantern-road-shell-v2']);
 });
 
 test('a failed shell upgrade rejects installation and keeps the working worker', async () => {

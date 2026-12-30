@@ -36,10 +36,11 @@ async function capture(page, name, fullPage = true) {
 try {
   for (let i = 0; i < 100; i++) { if (server.exitCode !== null) throw new Error('Server stopped: ' + serverLog); try { if (serverLog.includes('http://localhost:' + port) && (await fetch(base + '/')).ok) break; } catch {} if (i === 99) throw new Error('Server startup timed out: ' + serverLog); await pause(100); }
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync(chromium.executablePath()) ? undefined : existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
-  browser = await chromium.launch({ executablePath });
+  // This journey exercises the software fallback before switching to the two legacy styles.
+  browser = await chromium.launch({ executablePath, args: ['--disable-webgl'] });
   for (const options of [{ viewport: { width: 1440, height: 1000 }, locale: 'en-US', deviceScaleFactor: 1 }, { viewport: { width: 390, height: 844 }, locale: 'zh-CN', deviceScaleFactor: 2, hasTouch: true, isMobile: true }, { viewport: { width: 1280, height: 800 }, locale: 'en-US', deviceScaleFactor: 1.25 }]) {
     const context = await browser.newContext({ ...options, reducedMotion: 'reduce', serviceWorkers: 'block' }); contexts.push(context); await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
-    const page = await context.newPage(); pages.push(page); page.on('pageerror', error => errors.push(error.message)); await page.goto(base); await page.waitForFunction(() => window.__campaignApp?.state.connected);
+    const page = await context.newPage(); pages.push(page); page.on('pageerror', error => { errors.push(error.message); console.error(error); }); await page.goto(base); await page.waitForFunction(() => window.__campaignApp?.state.connected);
     assert(!/user-scalable\s*=\s*no|maximum-scale\s*=\s*1/.test(await page.locator('meta[name="viewport"]').getAttribute('content')), 'Browser zoom must remain available');
   }
   const [host, guest, rogue] = pages;
@@ -47,7 +48,16 @@ try {
   await host.keyboard.press('Tab'); assert(await host.evaluate(() => document.activeElement?.matches('a,button,input,select')), 'Keyboard focus must reach native controls');
   await control(host, 'presentation-settings').click(); await host.locator('#visual-style').selectOption('tabletop'); await host.keyboard.press('Escape'); await capture(host, 'home-tabletop-desktop');
   await control(host, 'presentation-settings').click(); await host.locator('#visual-style').selectOption('pixel'); await host.keyboard.press('Escape');
-  const suffix = Date.now().toString(36); for (const [index, page] of pages.entries()) await register(page, ['host_', 'cleric_', 'rogue_'][index] + suffix, index === 1);
+  const suffix = Date.now().toString(36);
+  for (const [index, page] of pages.entries()) {
+    await register(page, ['host_', 'cleric_', 'rogue_'][index] + suffix, index === 1);
+    // Registration creates a separate presentation preference for each account.
+    assert.equal(await page.evaluate(() => window.__campaignApp.state.visualStyle), 'diorama');
+    await control(page, 'presentation-settings').click();
+    await page.locator('#visual-style').selectOption('pixel');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.__campaignApp.state.visualStyle === 'pixel');
+  }
   await control(host, 'privacy-settings').click(); const consent = host.locator('input[name="analytics-consent"]'); await consent.waitFor(); assert.equal(await consent.isChecked(), false, 'Optional analytics default must be off');
   await consent.check(); await control(host, 'save-privacy').click(); await host.waitForFunction(() => window.__campaignApp.state.pilot.analyticsConsent === true); await capture(host, 'consent-opt-in-dialog', false);
   await consent.uncheck(); await control(host, 'save-privacy').click(); await host.waitForFunction(() => window.__campaignApp.state.pilot.analyticsConsent === false); await host.keyboard.press('Escape');
@@ -100,6 +110,27 @@ try {
   const initial = (await journey.view()).me.position; await journey.act(host, { type: 'move', x: initial.x - 1, y: initial.y }); assert.deepEqual((await journey.view()).me.position, { x: initial.x - 1, y: initial.y });
   if (process.env.DND_CAMPAIGN_UI_SCOPE === 'presentation') {
     assert.equal(await control(host, 'endturn').count(), 0, 'Exploration does not offer a no-op End Turn');
+    // The map scrolls underneath the overlay. Recentring and keyboard selection
+    // must keep the whole selected cell clear of both heading and action dock.
+    await guest.setViewportSize({ width: 320, height: 568 });
+    await control(guest, 'center-map').click();
+    const assertCellVisible = async () => assert(await guest.evaluate(() => {
+      const { state } = window.__campaignApp;
+      const { x, y } = state.tile || state.view.game.me.position;
+      const rect = document.querySelector('.tactical-canvas').getBoundingClientRect();
+      const size = rect.width / state.view.game.map.width;
+      const top = document.querySelector('.adventure-heading').getBoundingClientRect().bottom;
+      const bottom = document.querySelector('.party-and-actions').getBoundingClientRect().top;
+      return rect.left+x*size >= 0 && rect.left+(x+1)*size <= innerWidth &&
+        rect.top+y*size >= top && rect.top+(y+1)*size <= bottom;
+    }), 'Selected terrain should stay between the mobile controls');
+    await assertCellVisible();
+    await guest.locator('.tactical-canvas').focus();
+    for (const key of ['ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight']) {
+      await guest.keyboard.press(key); await assertCellVisible();
+    }
+    await guest.setViewportSize({ width: 390, height: 844 });
+    await control(guest, 'action-move').click(); await control(guest, 'center-map').click();
     await capture(host, 'tabletop-movement-desktop', false);
     await control(host, 'play-menu').click(); await host.locator('#visual-style').selectOption('pixel'); await host.keyboard.press('Escape');
     await capture(host, 'pixel-movement-desktop', false); await capture(guest, 'pixel-movement-mobile-zh', false);
