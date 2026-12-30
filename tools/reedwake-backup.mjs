@@ -11,7 +11,17 @@ export const recovery = 'codex/lantern-road-v3-recovery';
 const remoteRef = 'refs/heads/' + recovery;
 const localRef = 'refs/reedwake/last';
 const baseRef = 'refs/reedwake/published';
-const allowed = /^(?:README\.md|package(?:-lock)?\.json|public\/(?:sw\.js|campaign\.html|css\/campaign\.css|(?:shared|js\/campaign)\/[\w-]+\.mjs|assets\/campaign\/reedwake\/[\w-]+\.(?:webp|glb))|server\/campaign\/[\w-]+\.mjs|tests\/campaign\/[\w.-]+\.mjs|tools\/(?:reedwake|campaign|showcase|art-lab)[\w-]*\.mjs|docs\/(?:checkpoints|design|plans|reconstruction)\/[\w-]+\.md)$/;
+const sources = [
+  /^(?:README\.md|package(?:-lock)?\.json)$/,
+  /^public\/(?:sw\.js|(?:campaign|art-lab)\.html|css\/(?:campaign|art-lab)\.css)$/,
+  /^public\/(?:(?:shared|js\/(?:campaign|art-lab))\/[\w-]+|js\/campaign-(?:art|tabletop))\.mjs$/,
+  /^public\/assets\/campaign\/reedwake\/[\w-]+\.(?:webp|glb)$/,
+  /^server\/(?:index|campaign\/[\w-]+)\.mjs$/,
+  /^tests\/campaign\/[\w.-]+\.mjs$/,
+  /^tools\/(?:reedwake|campaign|showcase|art-lab)[\w-]*\.mjs$/,
+  /^tools\/reedwake\/[\w-]+\.py$/,
+  /^docs\/(?:checkpoints|design|plans|reconstruction)\/[\w-]+\.md$/,
+];
 const privateText = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|(?:github_pat_|gh[pousr]_|sk-(?:proj-)?|sk_live_|AKIA)[a-zA-Z0-9_-]{16,}|(?<![\w-])(?:password|api[_-]?key|access[_-]?token|secret)\s*["']?\s*[:=]\s*['"][^\s'"]{12,}['"]|https?:\/\/[^\s/@]+:[^\s/@]+@/i;
 const permittedOrigin = /^(?:https:\/\/github\.com\/|git@github\.com:)PaperStrange\/DNDAgentSystem(?:\.git)?$/i;
 function git(cwd, args, options = {}) {
@@ -87,7 +97,7 @@ export function checkpoint(cwd, { publish = true } = {}) {
     const added = git(root,['ls-files','--others','--exclude-standard','-z']).split('\0');
     git(root,['read-tree',base],{index});
     for (const file of new Set([...modified,...added])) {
-      if (!file || !allowed.test(file)) continue;
+      if (!file || !sources.some(pattern => pattern.test(file))) continue;
       const path = join(root,file);
       const stat = lstatSync(path,{throwIfNoEntry:false});
       if (!stat) {
@@ -131,39 +141,50 @@ function report(result) {
   console.log(new Date().toISOString(), result.published ? 'remote verified' : 'local', result.sha,
     result.changed?'new':'unchanged', result.skipped.length ? 'excluded '+result.skipped.join(', ') : '');
 }
-function watch() {
+export function watch({ save = checkpoint, log = report } = {}) {
   const start = Date.now();
-  let synced = 0;
+  const period = 10 * 60_000;
+  let nextSync = start;
+  let stopped = false;
   function tick(final = false) {
     try {
-      const publish = final || !synced || Date.now()-synced >= 10*60000;
-      const result = checkpoint(process.cwd(), {publish});
-      if (publish) synced = Date.now();
-      if (publish || result.changed || result.skipped.length) report(result);
+      const publish = final || Date.now() >= nextSync;
+      const result = save(process.cwd(), {publish});
+      // Anchor to the start so network latency doesn't cost an extra 30s
+      // each time. A failed sync stays due on the very next local tick.
+      if (publish) nextSync = start + (Math.floor((Date.now() - start) / period) + 1) * period;
+      if (publish || result.changed || result.skipped.length) log(result);
     } catch(error) {
       console.error('Snapshot incomplete.',error.message.split('\n')[0]);
       if (final) process.exitCode = 1;
       else {
         try {
-          const result = checkpoint(process.cwd(),{publish:false});
-          if (result.changed) report(result);
+          const result = save(process.cwd(),{publish:false});
+          if (result.changed || result.skipped.length) log(result);
         } catch { console.error('Local snapshot unavailable. Check the branch and worktree.'); }
       }
     }
   }
-  tick();
   const timer = setInterval(()=>{
     if (Date.now()-start >= 5*3600000) return stop();
     tick();
   },30000);
-  function stop() { clearInterval(timer); tick(true); }
-  process.once('SIGINT',stop);
-  process.once('SIGTERM',stop);
+  tick();
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(timer);
+    tick(true);
+  }
+  return stop;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    if (process.argv[2] === '--watch') watch();
-    else if (process.argv[2] === '--status') {
+    if (process.argv[2] === '--watch') {
+      const stop = watch();
+      process.once('SIGINT',stop);
+      process.once('SIGTERM',stop);
+    } else if (process.argv[2] === '--status') {
       console.log('Local',tip(process.cwd(),localRef)||'none');
       console.log('Remote',remoteTip(process.cwd())||'none');
     } else if (!process.argv[2]) report(checkpoint(process.cwd()));
