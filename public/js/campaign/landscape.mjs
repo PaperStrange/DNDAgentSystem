@@ -267,7 +267,7 @@ function paperTerrain(kit,root,game,low,cutaways,wet) {
   box(tent,bright('#ffd689'),0,1.187,1,.213,.323,.206);
   halo(tent,0,1.21,1.12,2.56,'#ff9d35',.88);
   cutaways.push({node:tent,radius:1.64,height:1.63});
-  for(const [x,z,side] of [[8.04,8.91,-1],[12.19,4.58,1]]) {
+  for(const [x,z,side] of [[7.87,8.83,1],[12.19,4.58,-1]]) {
     const post=group(root,x,0,z);
     box(post,'#613c38',0,.9,0,.108,1.8,.108);
     box(post,'#613c38',.24*side,1.69,0,.83,.1,.094);
