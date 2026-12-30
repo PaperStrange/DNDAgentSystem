@@ -48,32 +48,45 @@ varying vec3 world;
 uniform float clock;
 uniform vec3 landing;
 uniform vec3 lantern;
+uniform vec3 ferry;
 ${noise}
 float lightTrail(vec3 lamp, float wave) {
   vec2 view = normalize(cameraPosition.xz - lamp.xz);
   vec2 v = world.xz - lamp.xz;
   float along = dot(v,view), across = dot(v,vec2(view.y,-view.x));
-  return exp(-abs(across + wave*.45)*4.15 - abs(along)*.57)*smoothstep(-.17,.2,along)*lamp.y;
+  return exp(-abs(across + wave*.61)*3.7 - abs(along)*.68)*smoothstep(-.3,.26,along)*lamp.y;
+}
+float wake(vec3 boat, float wave) {
+  vec2 from = (world.xz - boat.xz) * vec2(1.,.59);
+  float r = length(from) + wave * .086;
+  float crease = sin(r*22.-clock*2.);
+  return smoothstep(.86,.99,crease)*smoothstep(.32,.69,r)*(1.-smoothstep(.73,1.56,r))*min(boat.y,1.);
 }
 void main() {
   vec2 p = world.xz;
   vec3 eye = normalize(cameraPosition-world);
   float t = clock * .29;
-  vec2 ripples = vec2(p.x+sin(p.y*4.+t*2.)*.06, p.y*7.6 - t);
-  float lines = field(ripples*2.4) * .7 + field(ripples*4.1+vec2(0.,t*2.))*.3;
-  float w = field(vec2(p.x*3.+t,p.y*10.6-t))-.48;
-  float glint = smoothstep(.61,.82,lines);
-  float depth = .5 * field(p*.62+vec2(0.,t*.24)) + .5*lines;
-  vec3 c = mix(vec3(.008,.038,.094),vec3(.046,.218,.238),depth);
-  c += vec3(.012,.039,.076) * glint;
+  float swell = field(p*1.7-vec2(0.,t))-.5;
+  vec2 ripples = vec2(p.x*1.68 + .1*sin(p.y*3.+t*2.), p.y*5.8 - t + swell*.74);
+  float lines = field(ripples*1.73)*.69 + field(ripples*3.61+vec2(0.,t*2.))*.31;
+  float w = lines-.5;
+  float glint = smoothstep(.65,.83,lines);
+  float depth = .68*field(p*.87+vec2(0.,t*.24)) + .32*lines;
+  vec3 c = mix(vec3(.009,.024,.066),vec3(.032,.112,.184),depth);
+  c += vec3(.014,.03,.058)*smoothstep(.53,.61,lines);
   vec3 reflected = reflect(-eye,normalize(vec3(.21*w,1.,.27*(lines-.5))));
   float southwest = max(0.,dot(reflected,sun));
   float rim = pow(1. - max(.0,eye.y),2.);
   c = mix(c,vec3(.174,.14,.268),rim*.72);
-  c += vec3(.55,.17,.09)*pow(southwest,9.)*(.21+glint);
+  c += vec3(.45,.111,.07)*pow(southwest,9.)*(.21+glint);
   c += vec3(1.,.53,.24)*pow(southwest,77.)*(.16+glint*2.3);
-  c += vec3(.19,.28,.36)*smoothstep(.748,.84,lines)*(.27+depth);
-  c += (lightTrail(landing,w)+lightTrail(lantern,w))*vec3(1.1,.425,.085)*(.3+glint*2.);
+  c += vec3(.19,.28,.36)*smoothstep(.74,.83,lines)*(.22+depth);
+  if (lantern.y > 0.) {
+    float light = lightTrail(landing,w)+lightTrail(lantern,w)+lightTrail(ferry,w);
+    light += lightTrail(vec3(8.85,.92,9.06),w)+lightTrail(vec3(12.66,.98,4.67),w);
+    c += light * vec3(1.12,.38,.076)*(.07+smoothstep(.48,.73,lines)*1.85);
+    c += vec3(.16,.27,.26)*(wake(lantern,w)+wake(ferry,w))*(.28+lines);
+  }
   c = mix(c,vec3(.124,.126,.254),smoothstep(20.,65.,distance(cameraPosition,world))*.79);
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
@@ -84,7 +97,7 @@ void main() {
 export function estuary(kit, parent, level) {
   const { THREE:T, own, part, geometry, software } = kit;
   if (software) return { tick() {} };
-  const uniforms = { clock:{value:0}, landing:{value:new T.Vector3()}, lantern:{value:new T.Vector3()} };
+  const uniforms = { clock:{value:0}, landing:{value:new T.Vector3()}, lantern:{value:new T.Vector3()}, ferry:{value:new T.Vector3()} };
   const vertexShader = `varying vec3 world;
     void main(){
       vec4 p = modelMatrix * vec4(position,1.);
@@ -104,11 +117,12 @@ export function estuary(kit, parent, level) {
   river.castShadow = river.receiveShadow = false;
   river.renderOrder = 90;
   return {
-    tick(camera,time,landing,ferry) {
+    tick(camera,time,landing,skiff,ferry) {
       dome.position.copy(camera.position);
       uniforms.clock.value = time;
       if (landing) uniforms.landing.value.copy(landing);
-      if (ferry) uniforms.lantern.value.copy(ferry);
+      if (skiff) uniforms.lantern.value.copy(skiff);
+      if (ferry) uniforms.ferry.value.copy(ferry);
     },
   };
 }

@@ -68,12 +68,13 @@ export function dioramaMap(initialGame, initialOptions={}) {
   const version=()=>options.version??game.version??null;
   function note() {
     const zh=options.locale==='zh-CN';
+    const compact=w<580;
     status.className=software && !error?'diorama-mode-note':'diorama-status';
     status.style.cssText='position:absolute;z-index:4;pointer-events:none;color:#fff2d3;background:#13222bea;padding:6px 10px;border-radius:5px;font:12px system-ui;'+
-      (software&&!error?'top:13%;right:12px;':'inset:45% auto auto 50%;transform:translateX(-50%);');
+      (software&&!error?(compact?'top:17%;left:6px;padding:4px 7px;':'top:13%;right:12px;'):'inset:45% auto auto 50%;transform:translateX(-50%);');
     status.hidden=!!(readyState&&!software&&!error);
     status.textContent=error?(zh?'无法启动 3D，正在切换画风…':'3D unavailable. Switching view…'):
-      software?(zh?'软件3D · 简化光照':'Software 3D · simplified lighting'):
+      software?(compact?(zh?'软件3D':'Software 3D'):(zh?'软件3D · 简化光照':'Software 3D · simplified lighting')):
       (zh?'正在点亮渡口…':'Lighting the crossing…');
   }
   note();
@@ -149,6 +150,7 @@ export function dioramaMap(initialGame, initialOptions={}) {
     if(!renderer || disposed)return;
     const rect=viewport.getBoundingClientRect();
     w=Math.max(1,Math.round(rect.width || w));h=Math.max(1,Math.round(rect.height || h));
+    if (software) note();
     const pixels=lowPower?(motion?.matches?1152000:480000):2100000;
     renderer.setPixelRatio?.(Math.max(.45,Math.min(devicePixelRatio||1,1.65,Math.sqrt(pixels/(w*h)))*quality));
     renderer.setSize(w,h,false);
@@ -160,7 +162,7 @@ export function dioramaMap(initialGame, initialOptions={}) {
     const still=!!motion?.matches;
     const interval=lastFrame ? now-lastFrame : 0;
     if(!still && interval>0 && interval<(software?182:quality<1?31:14)) { invalidate();return; }
-    const dt=Math.min(.25,Math.max(.001,interval/1000));
+    const dt=Math.min(.5,Math.max(.001,interval/1000));
     if(!still)elapsed+=dt;
     lastFrame=now;
     try {
