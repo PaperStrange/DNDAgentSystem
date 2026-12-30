@@ -74,6 +74,12 @@ try {
   await page.waitForFunction(()=>window.__campaignApp.state.view?.solo);
   await ready(6);
   await shot('crossing',true);
+  await button('zoom-in').click();
+  await button('zoom-in').click();
+  await shot('campfire');
+  await button('zoom-out').click();
+  await button('zoom-out').click();
+  assert.equal((await diag()).camera.zoom,first.camera.zoom);
   const journey=await createBrowserJourney([page]);
   const act=action=>journey.act(page,action);
   const choose=async id=>{
@@ -111,6 +117,7 @@ try {
   await shot('promise');
   await journey.change(page,()=>button('choice-shared-oil').click(),'oil promise');
   assert.equal((await diag()).crossing.charter,'share');
+  await shot('oru');
   await choose('rogue');await move(7,5);
   await talk('p0-watermarks','remember-the-crossing');
   await button('action-interact').click();
