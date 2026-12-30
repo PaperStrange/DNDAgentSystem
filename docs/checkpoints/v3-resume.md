@@ -4,11 +4,13 @@ Work continues on `codex/lantern-road-v3-reedwake`, stacked on [v2](https://gith
 
 ## In progress · [draft PR #3](https://github.com/PaperStrange/DNDAgentSystem/pull/3)
 
+Check [automatic recovery](reedwake-backup.md) first. Compare the worktree, `refs/reedwake/last`, and `codex/lantern-road-v3-recovery` before editing. Run `npm run backup:watch` during each work session. The first remote snapshot, `e47b30e`, was restored in a fresh checkout and passed Git integrity checks and the recovery drill.
+
 At `15df5f9` the versioned crossing and solo service landed, following the locked Three.js loader. Cell (12,7) stays land to preserve the complete encounter area. The shared navigation helper distinguishes sight over water from movement. The first 21 focused tests passed locally, including solo through camp, old-save compatibility and HTTP isolation. The soundtrack, committed-path projection and four accompanying tests are now backed up. Music and effects remain muted until enabled by the player.
 
 The optional authored NPC selector and provider-isolation checks landed in `64eb371`. The `8c4c84e` checkpoint includes all six animated GLBs, portraits and Blender source, live WebGL and software scenes, an integrated interface, shared navigation and simulation updates. Local `npm test` passed all 456 cases including the six full journeys. Typecheck and content validation passed. The v3 service worker and 320px presentation checks landed in `e180285` and `ed40545`. Asset and navigation tests have been added since that run. Two distinct boats now reflect the actual water cells for each save revision.
 
-Resume at the tip of this branch. The motion-enabled solo journey in `npm run test:showcase` runs with an active service worker and audio. First inspect test results, fix any remaining failures and rerun through camp. Run `npm run test:campaign-browser` and `npm run test:art-lab`. Capture desktop and mobile gameplay, including the completed ferry, and check renderer recovery. Tune frame times, run all local and remote checks and update documentation and PR #3. Use `npm run showcase` to opt into both temporary previews locally. Do not leave that server running. Keep the remote branch current as each independently tested change lands.
+Checkpoint `87f6476` fixes Play again, recovers a lost solo response without repeating the command, handles Champion free movement and caches fixed terrain on emulated WebGL. The new solo browser checks reached camp with the service worker and audio active, lost and recovered a restart response, switched styles, forced context loss and performed a keyboard move in SVG. The full campaign browser journey is running. Check that it reaches the fourth chapter, verify the latest software renderer, record live gameplay, run all checks and update PR #3. Use `npm run showcase` to opt into both temporary previews locally. Do not leave that server running.
 
 ## Recovery
 
