@@ -78,3 +78,18 @@ test('a concurrent recovery branch is never overwritten or implicitly merged',t=
   assert.equal(git('rev-parse','origin/'+recovery),other);
   assert.equal(git('show','refs/reedwake/last:README.md'),'local changes');
 });
+
+test('unpublished commits outside the source list stay private and a fresh workspace detects unreviewed edits',t=>{
+  const {git,root,remote,write}=fixture(t);
+  const publicHead=git('rev-parse','HEAD');
+  write('config.local.json','private');write('README.md','local work');
+  git('add','.');git('commit','-qm','unpublished changes');
+  const result=checkpoint(root);
+  assert.equal(git('rev-parse',result.sha+'^'),publicHead);
+  assert.equal(git('ls-tree','--name-only',result.sha),'README.md\ntools');
+  assert.equal(git('show',result.sha+':README.md'),'local work');
+  const fresh=join(root,'..','fresh');
+  git('clone','-q','--branch',source,remote,fresh);
+  assert.throws(()=>checkpoint(fresh),/Unrecovered remote edits/);
+  assert.equal(git('rev-parse','origin/'+recovery),result.sha);
+});

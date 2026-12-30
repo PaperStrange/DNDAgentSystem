@@ -33,9 +33,9 @@ function lamplight(T, SVGObject) {
       lamp.disc.setAttribute('r', Math.min(radius,w+h).toFixed(2));
     }
     if (camera.isPerspectiveCamera) {
-      const horizon=vector.set(.493,.045,-.862).add(camera.position).project(camera);
+      const horizon=vector.set(.493,.017,-.862).add(camera.position).project(camera);
       const x=Math.round((horizon.x+1)*w/2),y=Math.round((1-horizon.y)*h/2);
-      surface.style.backgroundImage='radial-gradient(circle at '+x+'px '+y+'px,#fff9c1 0%,#ffab70 4%,#d36d67 10%,transparent 24%),linear-gradient(#38375e,#a76275 '+y+'px,#313353)';
+      surface.style.backgroundImage='radial-gradient(circle at '+x+'px '+y+'px,#fff9c1 0%,#ffab70 4%,#d36d67 10%,transparent 24%),linear-gradient(#6b4c73,#b76778 '+(y+h*.13)+'px,#313353 59%)';
     } else {
       surface.style.backgroundImage='radial-gradient(ellipse at 56% 28%,#45617a,#1f3146 62%,#0f1b2c)';
     }
@@ -93,7 +93,7 @@ export function woodcuts(kit, animations, pickables, SVGObject) {
     const hair=({fighter:'#593138',rogue:'#79392a',cleric:'#ffe9a4',keeper:'#d4c8c4',mender:'#472532'})[preset] || '#5b3936';
     const skin=({fighter:'#edac81',rogue:'#ffc08e',cleric:'#ffdab0',keeper:'#daad83',mender:'#c9815b'})[preset] || '#efb388';
     const leather='#562e2a', gold='#e8ae4f';
-    const facet=(c,x,y,z,sx,sy,sz)=>mesh(g,software && sx<.1?'OctahedronGeometry':'IcosahedronGeometry',[1,0],c,x,y,z,[sx,sy,sz]);
+    const facet=(c,x,y,z,sx,sy,sz)=>mesh(g,software && sx>.032 && sx<.1?'OctahedronGeometry':'IcosahedronGeometry',[1,0],c,x,y,z,[sx,sy,sz]);
     if(software) {
       const contact=mesh(g,'CircleGeometry',[1,10],bright('#473239'),0,.014,0,[.397,.27,1]);
       contact.rotation.x=-Math.PI/2;

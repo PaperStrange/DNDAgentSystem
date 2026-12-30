@@ -133,7 +133,7 @@ function paperTerrain(kit,root,game,low,cutaways,wet) {
     const top=corners.map(([u,v])=>[(u+x)*.5,h,(v+z)*.5]);
     for(let i=0;i<4;i++) {
       const j=(i+1)%4;
-      ink(-32,i%2?tone:'#4a485b',foot[i],top[i],top[j],foot[j]);
+      ink(-32,i%2?tone:'#4a485b',foot[i],foot[j],top[j],top[i]);
     }
     ink(-29,choose(['#425748','#546450','#6c6373']),...top);
   }
@@ -155,13 +155,13 @@ function paperTerrain(kit,root,game,low,cutaways,wet) {
       for(let j=0;j<3;j++) {
         const r=h*(.2-j*.05), y=h*j*.23;
         ink(-39,tint,[x-r,y,z],[x+r,y,z],[x,y+h*.53,z]);
-        ink(-39,tint,[x,y,z-r],[x,y,z+r],[x,y+h*.53,z]);
+        ink(-38,'#2b3f52',[x,y,z-r],[x,y,z+r],[x,y+h*.53,z]);
       }
     }
     for(let i=0;i<23;i++) {
       const x=-8+i*2.3, h=1.35+rng()*1.63, z=-9-rng()*7;
       const tint=choose(['#635477','#5c5375','#7c607c']);
-      ink(-130,tint,[x-6,-.58,z],[x-.61,h,z-.3],[x+1.75,h*.82,z],[x+5.9,-.58,z]);
+      ink(-130,tint,[x-6,-2,z],[x-.61,h,z-.3],[x+1.75,h*.82,z],[x+5.9,-2,z]);
     }
   }
   for(let z=-margin;z<height+margin;z++)for(let x=-margin;x<width+margin;x++) {
@@ -224,7 +224,7 @@ function paperTerrain(kit,root,game,low,cutaways,wet) {
   for(const {order,color,points} of layers.values()) {
     const geo=own(new T.BufferGeometry());
     geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
-    const mat=own(new T.MeshBasicMaterial({color,side:T.DoubleSide}));
+    const mat=own(new T.MeshBasicMaterial({color,side:order===-32?T.FrontSide:T.DoubleSide}));
     part(root,geo,mat,0,0,0).renderOrder=order+(offset++/1000);
   }
   if(!crossing)return;
