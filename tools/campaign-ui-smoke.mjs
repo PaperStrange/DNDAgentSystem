@@ -107,7 +107,35 @@ try {
     await capture(host, 'paid-run-ready-desktop');
   };
   const journey = await createBrowserJourney(pages, { capture, onMilestone: paidJourney });
+  // All three views are live on the same party when the host moves. The
+  // observing player must see that exact square again after reconnecting.
+  await control(rogue, 'play-menu').click();
+  await rogue.locator('#visual-style').selectOption('diorama');
+  await rogue.keyboard.press('Escape');
+  const waitForReplica = async position => {
+    await rogue.waitForFunction(({actorId, position}) => {
+      const app = window.__campaignApp, d = app?.map?.diagnostics?.();
+      const p = d?.actors?.find(a => a.id === actorId)?.renderedPosition;
+      return d?.ready && d.renderer === 'svg-three' && d.lastRenderedVersion === app.state.view?.campaign.version &&
+        p?.x === position.x && p.y === position.y;
+    }, {actorId, position});
+  };
+  const styles = () => Promise.all(pages.map(page => page.evaluate(() => window.__campaignApp.state.visualStyle)));
+  assert.deepEqual(await styles(), ['tabletop','pixel','diorama']);
+  await waitForReplica((await journey.view()).me.position);
   const initial = (await journey.view()).me.position; await journey.act(host, { type: 'move', x: initial.x - 1, y: initial.y }); assert.deepEqual((await journey.view()).me.position, { x: initial.x - 1, y: initial.y });
+  const moved = (await journey.view()).me.position;
+  await waitForReplica(moved);
+  const committed = await host.evaluate(() => window.__campaignApp.state.view.campaign.version);
+  await rogue.goto(base + '/?campaign=' + campaignId);
+  await waitForReplica(moved);
+  assert.equal(await rogue.evaluate(() => window.__campaignApp.state.view.campaign.version), committed);
+  assert.deepEqual(await styles(), ['tabletop','pixel','diorama']);
+  await capture(rogue, 'diorama-rejoin', false);
+  await control(rogue, 'play-menu').click();
+  await rogue.locator('#visual-style').selectOption('pixel');
+  await rogue.keyboard.press('Escape');
+  console.log('Three simultaneous styles matched the host move before and after reconnect.');
   if (process.env.DND_CAMPAIGN_UI_SCOPE === 'presentation') {
     assert.equal(await control(host, 'endturn').count(), 0, 'Exploration does not offer a no-op End Turn');
     // The map scrolls underneath the overlay. Recentring and keyboard selection
@@ -154,8 +182,8 @@ try {
     await host.locator('#action-target').selectOption(targetId); await capture(host, 'tabletop-selected-target', false);
     assert.equal(await host.locator('#action-target').inputValue(), targetId);
     assert.deepEqual(errors, [], 'No browser runtime errors');
-    await writeFile(join(artifacts, 'result.json'), JSON.stringify({ passed: true, scope: 'presentation', completedAt: new Date().toISOString(), elapsedSeconds: Math.round((Date.now() - startedAt) / 1000), presentationModes: ['pixel', 'tabletop'], localPresentationIsolation: true, realKeyboardMoves: 2, zoomedPointerMoves: 2, explorationEndTurnHidden: true }, null, 2));
-    for (const context of contexts) await context.tracing.stop(); console.log('Campaign presentation checks passed: scoped local preference, keyboard focus/movement, contextual controls and accessible two-mode views.');
+    await writeFile(join(artifacts, 'result.json'), JSON.stringify({ passed: true, scope: 'presentation', completedAt: new Date().toISOString(), elapsedSeconds: Math.round((Date.now() - startedAt) / 1000), presentationModes: ['pixel', 'tabletop', 'diorama'], liveReplicaAfterReconnect: true, localPresentationIsolation: true, realKeyboardMoves: 2, zoomedPointerMoves: 2, explorationEndTurnHidden: true }, null, 2));
+    for (const context of contexts) await context.tracing.stop(); console.log('Campaign presentation checks passed: scoped local preference, keyboard focus/movement, contextual controls and three simultaneous styles and 3D reconnect.');
   } else {
   const coverage = await journey.run(); assert(coverage.reactions > 0, 'A real reaction/initiative decision must be exercised'); assert(coverage.rests > 0, 'Real rests must be exercised');
   await host.setViewportSize({ width: 320, height: 568 }); await capture(host, 'completed-small-mobile'); await host.setViewportSize({ width: 1280, height: 800 });
@@ -163,7 +191,7 @@ try {
   const download = host.waitForEvent('download'); await host.getByRole('button', { name: 'Download chronicle', exact: true }).click(); assert.match((await download).suggestedFilename(), /chronicle/);
   await control(host, 'nav-library').click(); await host.locator('.saved-campaign').waitFor(); assert.equal(await host.locator('.saved-campaign').count(), 1); await capture(host, 'completed-library');
   await control(host, 'sign-out').click(); await control(host, 'sign-in').waitFor(); assert.equal(await host.locator('.saved-campaign').count(), 0); assert.deepEqual(errors, [], 'No browser runtime errors');
-  await writeFile(join(artifacts, 'result.json'), JSON.stringify({ passed: true, completedAt: new Date().toISOString(), locales: ['en', 'zh-CN'], realPlayers: 3, paidBySignedFixtureWebhook: true, renderOnlyFixtures: false, presentationModes: ['pixel', 'tabletop'], localPresentationIsolation: true, elapsedSeconds: Math.round((Date.now() - startedAt) / 1000), ...coverage }, null, 2));
+  await writeFile(join(artifacts, 'result.json'), JSON.stringify({ passed: true, completedAt: new Date().toISOString(), locales: ['en', 'zh-CN'], realPlayers: 3, paidBySignedFixtureWebhook: true, renderOnlyFixtures: false, presentationModes: ['pixel', 'tabletop', 'diorama'], liveReplicaAfterReconnect: true, localPresentationIsolation: true, elapsedSeconds: Math.round((Date.now() - startedAt) / 1000), ...coverage }, null, 2));
   for (const context of contexts) await context.tracing.stop(); console.log('Campaign UI journey passed: all four real episodes, three presets, signed checkout, consent, rest, reactions, level 3, accessible desktop/mobile views.');
   }
 } catch (error) {
