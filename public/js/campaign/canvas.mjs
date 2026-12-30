@@ -106,10 +106,23 @@ export function tacticalMap(game, options) {
     lastRenderedVersion = version; renderedActors = actors.map(actor => ({ id: actor.id, hp: actor.hp, position: { ...actor.position } })); renderedTurnActorId = game.turn?.actorId || null;
     if (cursor) { ctx.lineWidth = Math.max(2, tileSize / 16); ctx.strokeStyle = '#0c1821'; ctx.strokeRect(cursor.x * tileSize + 3, cursor.y * tileSize + 3, tileSize - 6, tileSize - 6); ctx.strokeStyle = '#fff2bd'; ctx.strokeRect(cursor.x * tileSize + 5, cursor.y * tileSize + 5, tileSize - 10, tileSize - 10); }
   });
-  const center = point => { viewport.scrollLeft = (point.x + .5) * cssTile - viewport.clientWidth / 2; viewport.scrollTop = (point.y + .5) * cssTile - viewport.clientHeight / 2; };
-  const viewPoint = point => { const left = point.x * cssTile, top = point.y * cssTile; if (left < viewport.scrollLeft || left + cssTile > viewport.scrollLeft + viewport.clientWidth || top < viewport.scrollTop || top + cssTile > viewport.scrollTop + viewport.clientHeight) center(point); };
+  // The world fills the window behind the HUD. Its padding reserves the
+  // action dock, camera tools and heading, including on a narrow phone.
+  function viewPoint(point, force = false) {
+    const style = getComputedStyle(viewport);
+    const left = parseFloat(style.paddingLeft), top = parseFloat(style.paddingTop);
+    const right = viewport.clientWidth - parseFloat(style.paddingRight);
+    const bottom = viewport.clientHeight - parseFloat(style.paddingBottom);
+    const x = canvas.offsetLeft + point.x * cssTile, y = canvas.offsetTop + point.y * cssTile;
+    if (force || x < viewport.scrollLeft + left || x + cssTile > viewport.scrollLeft + right ||
+        y < viewport.scrollTop + top || y + cssTile > viewport.scrollTop + bottom) {
+      viewport.scrollLeft = x + cssTile / 2 - (left + right) / 2;
+      viewport.scrollTop = y + cssTile / 2 - (top + bottom) / 2;
+    }
+  }
+  const center = point => viewPoint(point, true);
   const choose = point => { if (point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) return; cursor = point; onSelection?.(point); drawing.invalidate(); };
-  const position = event => { const rect = canvas.getBoundingClientRect(); return { x: Math.floor((event.clientX - rect.left) / cssTile), y: Math.floor((event.clientY - rect.top) / cssTile) }; };
+  const position = event => { const rect = canvas.getBoundingClientRect(); return { x: Math.floor((event.clientX - rect.left) * width / rect.width), y: Math.floor((event.clientY - rect.top) * height / rect.height) }; };
   let pointer = null, dragged = false;
   canvas.addEventListener('pointerdown', event => { pointer = { x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop }; dragged = false; });
   canvas.addEventListener('pointermove', event => { if (!pointer || !event.buttons) return; const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y; if (Math.abs(dx) + Math.abs(dy) > 8) { dragged = true; if (event.pointerType === 'mouse') { viewport.scrollLeft = pointer.left - dx; viewport.scrollTop = pointer.top - dy; } } });
