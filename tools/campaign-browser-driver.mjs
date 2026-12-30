@@ -1,33 +1,12 @@
 // Browser journey policy. Every mutation uses the rendered controls; evaluate is
 // used only to inspect the public viewer snapshot, never to send game commands.
 import assert from 'node:assert/strict';
-const distance = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 5;
-const key = p => `${p.x},${p.y}`;
-const alive = actor => actor && !actor.dead && actor.hp > 0;
+import { alive, distance, key, paths, sight } from './campaign-navigation.mjs';
+
 const control = (page, name) => page.locator(`[data-focus="${name}"]`);
 const snapshot = page => page.evaluate(() => structuredClone(window.__campaignApp.state.view));
-const walkable = (view, p) => view.map.rows[p.y]?.[p.x] !== undefined && !'#~T'.includes(view.map.rows[p.y][p.x]);
-function sight(view, from, to) {
-  let x = from.x, y = from.y, error = Math.abs(to.x - x) - Math.abs(to.y - y);
-  const dx = Math.abs(to.x - x), dy = -Math.abs(to.y - y), sx = x < to.x ? 1 : -1, sy = y < to.y ? 1 : -1;
-  while (x !== to.x || y !== to.y) { const twice = 2 * error, px = x, py = y; if (twice >= dy) { error += dy; x += sx; } if (twice <= dx) { error += dx; y += sy; } if (x !== px && y !== py && !walkable(view, { x, y: py }) && !walkable(view, { x: px, y })) return false; if ((x !== to.x || y !== to.y) && !walkable(view, { x, y })) return false; } return true;
-}
-function paths(view, actor) {
-  const result = new Map([[key(actor.position), { point: actor.position, cost: 0, path: [] }]]), queue = [result.get(key(actor.position))];
-  while (queue.length) {
-    queue.sort((a, b) => a.cost - b.cost); const here = queue.shift(); if (here.cost !== result.get(key(here.point)).cost) continue;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      if (!dx && !dy) continue; const point = { x: here.point.x + dx, y: here.point.y + dy };
-      if (!walkable(view, point) || dx && dy && (!walkable(view, { x: point.x, y: here.point.y }) || !walkable(view, { x: here.point.x, y: point.y }))) continue;
-      const occupant = view.actors.find(a => a.id !== actor.id && !a.dead && key(a.position) === key(point)); if (occupant && occupant.kind !== actor.kind) continue;
-      const cost = here.cost + (occupant || view.map.rows[point.y][point.x] === '^' ? 10 : 5); if (cost >= (result.get(key(point))?.cost ?? Infinity)) continue;
-      const entry = { point, cost, path: [...here.path, point], occupied: !!occupant }; result.set(key(point), entry); queue.push(entry);
-    }
-  }
-  return [...result.values()].filter(point => !point.occupied);
-}
 export async function createBrowserJourney(pages, { capture = async () => {}, onMilestone = async () => {} } = {}) {
-  const host = pages[0], pageById = new Map(), coverage = { actions: {}, episodes: [], reactions: 0, rests: 0, commands: 0 };
+  const host = pages[0], pageById = new Map(), coverage = { actions: {}, episodes: [], encounters: {}, reactions: 0, rests: 0, commands: 0 };
   for (const page of pages) pageById.set((await snapshot(page)).me.id, page);
   const view = async (page = host) => (await snapshot(page)).game;
   async function synchronized(page) { const version = (await snapshot(host)).campaign.version; await page.waitForFunction(v => window.__campaignApp.state.view.campaign.version >= v, version); }
@@ -36,18 +15,26 @@ export async function createBrowserJourney(pages, { capture = async () => {}, on
     await perform();
     await page.waitForFunction(previous => window.__campaignApp.state.view.campaign.version > previous || !!window.__campaignApp.state.error, version, { timeout: 12000 });
     const error = await page.evaluate(() => window.__campaignApp.state.error); if (error) throw new Error(label + ': ' + error);
-    const latest = (await snapshot(page)).campaign.version; await host.waitForFunction(v => window.__campaignApp.state.view.campaign.version >= v, latest);
+    // The next decision and mobile screenshot may be on a different client.
+    // Wait for every party member's own snapshot, even on a host action.
+    const latest = (await snapshot(page)).campaign.version;
+    await Promise.all(pages.filter(peer => peer !== page).map(peer =>
+      peer.waitForFunction(v => window.__campaignApp.state.view.campaign.version >= v, latest)));
     if (++coverage.commands > 2400) throw new Error('Browser journey exceeded command budget');
   }
   async function act(page, action) {
-    await synchronized(page);
     const run = async () => {
       if (action.type === 'reaction') { await control(page, action.accept ? 'reaction-accept' : 'reaction-decline').click(); coverage.reactions++; return; }
       if (['endturn','enemy-turn'].includes(action.type)) return control(page, action.type).click();
       if (action.type === 'rest') { if (await control(page, 'rest').isVisible()) await control(page, 'rest').click(); else { await control(page, 'more-actions').click(); await control(page, 'action-rest').click(); } if (action.kind === 'short') await page.locator('#hit-dice').fill(String(action.hitDice || 0)); await control(page, action.kind + '-rest').click(); coverage.rests++; return; }
       if (action.type === 'wait') { if (!await control(page, 'action-wait').isVisible()) await control(page, 'more-actions').click(); await control(page, 'action-wait').click(); await page.locator('#wait-hours').fill(String(action.hours)); return control(page, 'confirm-wait').click(); }
-      if (!await control(page, 'action-' + action.type).isVisible()) await control(page, 'more-actions').click();
-      await control(page, 'action-' + action.type).click();
+      if (action.type === 'move' && action.freeMove) {
+        await control(page, 'reaction-move').click();
+        coverage.reactions++;
+      } else {
+        if (!await control(page, 'action-' + action.type).isVisible()) await control(page, 'more-actions').click();
+        await control(page, 'action-' + action.type).click();
+      }
       if (action.type === 'move') {
         const cursor = await page.evaluate(() => window.__campaignApp.state.tile || window.__campaignApp.state.view.game.me.position);
         await page.locator('.tactical-canvas').focus();
@@ -80,11 +67,30 @@ export async function createBrowserJourney(pages, { capture = async () => {}, on
   }
   async function combat() {
     const original = await view(); let loops = 0, offeredSwap = false;
-    await capture(host, original.episode.id + '-combat-desktop', false); await capture(pages[1], original.episode.id + '-combat-mobile', false);
+    const episode = original.episode.id;
+    const encounter = coverage.encounters[episode] = (coverage.encounters[episode] || 0) + 1;
+    const name = episode + '-combat' + (encounter > 1 ? '-' + encounter : '');
+    await capture(host, name + '-desktop', false); await capture(pages[1], name + '-mobile', false);
     while ((await view()).phase === 'combat') {
       if (++loops > 500) throw new Error('Combat deadlock in ' + original.episode.id);
       const state = await view();
-      if (state.reaction) { const page = pageById.get(state.reaction.memberId); await capture(page, original.episode.id + '-reaction-' + coverage.reactions, false); await act(page, { type: 'reaction', reactionId: state.reaction.id, accept: true }); continue; }
+      if (state.reaction) {
+        const page = pageById.get(state.reaction.memberId);
+        await capture(page, original.episode.id + '-reaction-' + coverage.reactions, false);
+        // A Champion's critical hit asks for a destination, not a yes/no.
+        const offered = state.reaction.type === 'free-movement';
+        const own = await view(page);
+        const destination = offered && paths(own, own.me).find(p => p.cost > 0 && p.cost <= state.reaction.feet);
+        if (destination) {
+          await act(page, { type: 'move', ...destination.point, freeMove: true });
+          const after = await view(page);
+          assert.deepEqual(after.me.position, destination.point);
+          assert.equal(after.me.turn.freeMoveFeet, 0);
+          assert.notEqual(after.reaction?.id, state.reaction.id);
+          coverage.freeMoves = (coverage.freeMoves || 0) + 1;
+        } else await act(page, { type: 'reaction', reactionId: state.reaction.id, accept: !offered });
+        continue;
+      }
       if (!offeredSwap) {
         offeredSwap = true;
         for (const page of pages) { const own = await view(page); if (own.actionCatalog.actions.some(item => item.id === 'initiative-swap')) { const ally = state.actors.find(actor => actor.kind === 'player' && actor.id !== own.me.id && alive(actor)); if (ally) { await act(page, { type: 'initiative-swap', targetId: ally.id }); } break; } }

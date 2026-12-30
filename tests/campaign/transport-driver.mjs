@@ -1,39 +1,7 @@
 // Small real-protocol prologue playtester. Decisions are based exclusively on
 // viewer snapshots; it neither edits saved games nor calls the engine directly.
 import assert from 'node:assert/strict';
-const distance = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 5;
-const key = point => `${point.x},${point.y}`;
-const alive = actor => actor && !actor.dead && actor.hp > 0;
-const walkable = (view, point) => view.map.rows[point.y]?.[point.x] !== undefined && !'#~T'.includes(view.map.rows[point.y][point.x]);
-function sight(view, from, to) {
-  let { x, y } = from, error = Math.abs(to.x - x) - Math.abs(to.y - y);
-  const dx = Math.abs(to.x - x), dy = -Math.abs(to.y - y), sx = x < to.x ? 1 : -1, sy = y < to.y ? 1 : -1;
-  while (x !== to.x || y !== to.y) {
-    const twice = 2 * error, px = x, py = y;
-    if (twice >= dy) { error += dy; x += sx; } if (twice <= dx) { error += dx; y += sy; }
-    if (x !== px && y !== py && !walkable(view, { x, y: py }) && !walkable(view, { x: px, y })) return false;
-    if ((x !== to.x || y !== to.y) && !walkable(view, { x, y })) return false;
-  }
-  return true;
-}
-function paths(view, actor) {
-  const start = { point: actor.position, cost: 0, path: [] }, result = new Map([[key(actor.position), start]]), queue = [start];
-  while (queue.length) {
-    queue.sort((a, b) => a.cost - b.cost); const here = queue.shift();
-    if (here.cost !== result.get(key(here.point)).cost) continue;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      if (!dx && !dy) continue;
-      const point = { x: here.point.x + dx, y: here.point.y + dy };
-      if (!walkable(view, point) || dx && dy && (!walkable(view, { x: point.x, y: here.point.y }) || !walkable(view, { x: here.point.x, y: point.y }))) continue;
-      const occupant = view.actors.find(other => other.id !== actor.id && !other.dead && key(other.position) === key(point));
-      if (occupant && occupant.kind !== actor.kind) continue;
-      const cost = here.cost + (occupant || view.map.rows[point.y][point.x] === '^' ? 10 : 5);
-      if (cost >= (result.get(key(point))?.cost ?? Infinity)) continue;
-      const entry = { point, cost, occupied: !!occupant, path: [...here.path, point] }; result.set(key(point), entry); queue.push(entry);
-    }
-  }
-  return [...result.values()].filter(entry => !entry.occupied);
-}
+import { alive, distance, key, paths, sight } from '../../tools/campaign-navigation.mjs';
 
 export async function finishPrologue({ host, guest, campaignId }) {
   const clients = [host, guest], byId = new Map(clients.map(client => [client.view.me.id, client]));

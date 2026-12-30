@@ -1,3 +1,4 @@
+import { crossingState, mooring } from './moments.mjs';
 // Original live storybook art, MIT. No raster scene, external assets, filters,
 // input listeners or state mutation. All objects retain the shared grid anchor.
 export const STORYBOOK_ART = Object.freeze({ id:'storybook', name:'Painted storybook', source:'Original Canvas2D geometry', license:'MIT', status:'comparison-prototype' });
@@ -130,7 +131,7 @@ function windingPaths(c,routes,size){
 export function drawStorybookMapScenery(ctx,{episode='crossing-light',rows=[],tileSize:size=48,game,cache=true}={}){
  if(!rows.length||!(size>0))return;const width=rows[0].length*size,height=rows.length*size;ctx.save();
  const start=game?.map?.camp?.position||game?.map?.camp||(episode==='crossing-light'?{x:5,y:10}:null),targets=game?[...(game.npcs||[]),...(game.interactables||[])].map(a=>a.position):episode==='crossing-light'?[{x:4,y:3},{x:8,y:5},{x:18,y:3}]:[];
- if(cache){const key=JSON.stringify([episode,rows,size,start,targets]),image=cachedCanvas(sceneryCache,key,width,height,c=>drawStorybookMapScenery(c,{episode,rows,tileSize:size,game,cache:false}),6);if(image){ctx.drawImage(image,0,0,width,height);ctx.restore();return;}}
+ if(cache){const key=JSON.stringify([episode,rows,size,start,targets,crossingState(game).ferry]),image=cachedCanvas(sceneryCache,key,width,height,c=>drawStorybookMapScenery(c,{episode,rows,tileSize:size,game,cache:false}),6);if(image){ctx.drawImage(image,0,0,width,height);ctx.restore();return;}}
  ctx.save();terrainClip(ctx,rows,size,isGround);windingPaths(ctx,targets.map(end=>route(rows,start,end)),size);ctx.restore();
  // Translucent cast shadows extend over the ground, while opaque trunks and
  // crowns remain inside blocked cells. The light comes from upper left.
@@ -143,8 +144,9 @@ export function drawStorybookMapScenery(ctx,{episode='crossing-light',rows=[],ti
  if(episode==='crossing-light'&&rows[2]?.slice(6,9)==='###'&&rows[3]?.slice(6,9)==='###'){
   const x=6.1*size,y=2.07*size,w=2.78*size,h=1.8*size;ctx.fillStyle='#243f32';ctx.fillRect(x+size*.17,y+size*.35,w,h);wood(ctx,x+size*.12,y+size*.6,w-size*.24,h-size*.6);poly(ctx,[[x-size*.08,y+size*.56],[x+w*.5,y],[x+w+size*.07,y+size*.56],[x+w,y+size*.95],[x,y+size*.95]],'#9b7056','#4b4736');poly(ctx,[[x-size*.08,y+size*.56],[x+w*.5,y],[x+w*.49,y+size*.78],[x,y+size*.95]],'#c3996d');for(let i=1;i<6;i++)line(ctx,[[x+i*w/6,y+size*.52],[x+i*w/6-size*.12,y+size*.9]],'#715c49',1.2);ctx.fillStyle='#3d4236';ctx.fillRect(x+w*.43,y+size*.98,w*.22,h-size*.98);lantern(ctx,x+w*.26,y+size*1.25,size*.012);
  }ctx.restore();
- if(episode==='crossing-light'&&rows[2]?.[10]==='~'&&rows[3]?.[10]==='~'){
-  ctx.save();terrainClip(ctx,rows,size,cell=>cell==='~');ctx.translate(10.5*size,2.88*size);ctx.scale(size/100,size/100);ctx.rotate(.025);shadow(ctx,8,50,31,91);path(ctx,'#d0aa72',p=>{p.moveTo(0,-85);p.bezierCurveTo(43,-52,41,42,0,85);p.bezierCurveTo(-40,42,-43,-52,0,-85);},'#3d4540',3);path(ctx,'#644f38',p=>{p.moveTo(0,-69);p.bezierCurveTo(29,-43,27,37,0,66);p.bezierCurveTo(-26,37,-29,-43,0,-69);},'#e2c28a',2);for(const yy of[-39,-5,32])wood(ctx,-24,yy,48,9);line(ctx,[[-23,-37],[26,56]],'#dfc58d',4);ctx.restore();
+ if(episode==='crossing-light')for(const boat of [mooring(rows),crossingState(game).ferry&&mooring(rows,true)]){
+  if(!boat)continue;
+  ctx.save();terrainClip(ctx,rows,size,cell=>cell==='~');ctx.translate((boat.x+.5)*size,(boat.y+boat.depth*.5)*size);ctx.scale(size/100,size/103);ctx.rotate(.025);shadow(ctx,8,50,31,91);path(ctx,'#d0aa72',p=>{p.moveTo(0,-85);p.bezierCurveTo(43,-52,41,42,0,85);p.bezierCurveTo(-40,42,-43,-52,0,-85);},'#3d4540',3);path(ctx,'#644f38',p=>{p.moveTo(0,-69);p.bezierCurveTo(29,-43,27,37,0,66);p.bezierCurveTo(-26,37,-29,-43,0,-69);},'#e2c28a',2);for(const yy of[-39,-5,32])wood(ctx,-24,yy,48,9);line(ctx,[[-23,-37],[26,56]],'#dfc58d',4);ctx.restore();
  }
  // Fine bank vegetation adds place without suggesting extra collision cells.
  ctx.save();terrainClip(ctx,rows,size,isGround);

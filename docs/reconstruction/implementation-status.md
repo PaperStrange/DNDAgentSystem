@@ -1,4 +1,23 @@
-# Lantern Road v2 implementation status
+# The Lantern Road · Implementation status
+
+## Reedwake v3 · 2026-12-30
+
+[Draft PR #3](https://github.com/PaperStrange/DNDAgentSystem/pull/3) implements the [Reedwake showcase](../plans/reedwake-showcase.md) on `codex/lantern-road-v3-reedwake`. It builds on v2. [Play locally](../../README.md#run-locally) or [review the two gameplay videos](../design/evidence/reedwake/).
+
+New games use a wider crossing with two bridges. Unversioned campaigns keep their existing terrain. Solo previews, the comparison and account-backed games have separate lifetimes. A solo player can lead all three heroes, decide the oil charter, light the beacon, fight the Wicklings and take home the chronicle. The four objectives determine the ferry's arrival. The party chooses when to leave.
+
+| Verification | Observed result |
+| --- | --- |
+| Local Node 24.22.3 suite | 469 passed, no failures or skips. Includes six campaign runs with parties of two to five and nine development backup tests. Shared contract typecheck, map validation, sign-in checks, 19 security regressions and eight workflow checks passed. |
+| Solo Chromium | Played through camp with motion, then repeated with reduced motion. Checked the service worker, sound opt-in, journal download, a lost replay response, a single ferry arrival and a move after forced WebGL loss. Screens include 320 and 390 CSS px in Chinese. |
+| Saved campaign | Three browser accounts in English and Simplified Chinese used 359 commands across four chapters, seven encounters and nine rests through level three. The checkout used a signed local fixture. A separate run followed a host move in three simultaneous styles before and after an observer rejoined. |
+| Live art comparison | Both WebGL and software 3D ran alongside pixel, storybook and tabletop. Movement, hits, initiative and reset agreed across the four panels. Both runs ended with four live renderers out of 142 created and 138 disposed. The durable game database stayed unchanged. |
+| Accessibility | 109 automated reports across the two solo runs, saved campaign, reconnect check and both art runs found zero reported violations and zero frequent controls below 44 CSS px. Reports include repeated screens. Contrast, visible and accessible names, and some ARIA attributes still need manual review. |
+| Interruption recovery | A clean fetch of the timed snapshot `1abe3d4` reproduced both uncommitted files byte for byte. [Recovery procedure and exclusions](../checkpoints/reedwake-backup.md). |
+
+The [art review](art-production.md) and [renderer notes](../design/diorama-runtime.md) cover model budgets, camera controls, lighting and software limitations. Software-emulated Chromium does not establish sustained device performance. The 15–20 minute first-play target, art preference, usability and commercial readiness remain open for human review. No live payments or paid narration were exercised.
+
+## Archived v2 baseline
 
 Updated 2026-12-03 for `codex/lantern-road-v2`. The [previous checkpoint](../checkpoints/lantern-road-checkpoint.md) is preserved as historical evidence; it is no longer the current work status. This document describes implemented software and observed checks, not a claim that the full product/human/commercial roadmap is complete.
 
@@ -24,7 +43,7 @@ Latest art iteration: an opt-in [playable comparison](../checkpoints/lantern-roa
 | Art and interface | A scene-led play layout, authored Reedwake scenery, and independent pixel/tabletop presentations with matching portraits/tokens; account-local display preference, bilingual controls and original icons | Nine art tests and 51 scene/DPR checks; actual browser evidence below. **This is a first visual pass; production fidelity and user visual acceptance remain pending.** |
 | CI and operations | Locked dependency installation, Node 22 browser-server target, real service/browser checks, event-scoped compliance and operator CLI | Existing CI workflow; local runtime Node 24. Native packaging remains unverified |
 
-## Current verification evidence
+## Archived v2 verification evidence
 
 The final core run on Node **24.22.3** passed **419 tests, zero failures, skips or cancellations** in approximately 84 seconds. It includes the retained two-to-five-player tactical compositions and fixed seeds 421, 730, 842, 901, 1224 and 422, durable restarts, milestone deduplication and aggregate class-feature evidence. The final shared-contract typecheck passed after the pickup/action contract changes.
 

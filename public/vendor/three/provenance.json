@@ -3,11 +3,14 @@
   "version": "0.187.0",
   "license": "MIT",
   "upstream": "https://github.com/mrdoob/three.js",
-  "source": "Locked npm package; core builds unchanged; SVGRenderer and Projector bare three imports rewritten to ../../three.module.js",
+  "source": "Locked npm package. Core builds unchanged. Add-on bare three imports rewritten to ../../three.module.js",
   "files": {
     "three.module.js": "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341",
     "three.core.js": "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578",
     "LICENSE": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+    "addons/loaders/GLTFLoader.js": "eedeafc3e90a360570045e72005333a2abde65f96bc332be1b05a19d0241460d",
+    "addons/utils/SkeletonUtils.js": "28017bf37d0ecb0c4be6048db759ff14df729a562464830b064d4cc239c5af17",
+    "addons/utils/BufferGeometryUtils.js": "dba1b5dccc418f494eae6f1e731ec82734b2eaf3321b1db04c4321b16c1ea549",
     "addons/renderers/SVGRenderer.js": "55d44898a3f909f2fde8c979d5ead64ee12a5dd37121fe11d0fdde0991e39632",
     "addons/renderers/Projector.js": "8748d4a147b2cfc811e000431ded09fdc7c90cf4d6e1beed49dde303b1a382b1"
   }

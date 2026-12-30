@@ -1,3 +1,4 @@
+import { crossingState, mooring } from './campaign/moments.mjs';
 // Lantern Road art: unchanged CC0 DungeonTileset II pixels on their native grid,
 // with a small authored outdoor vocabulary. Provenance: /assets/campaign/sources.json.
 export { drawTabletopTile, drawTabletopActor, drawTabletopPortrait, drawTabletopScene, drawTabletopMapScenery } from './campaign-tabletop.mjs';
@@ -430,8 +431,8 @@ export function getEpisodeScenery(episode, rows) {
     return true;
   }).map(item=>({...item}));
 }
-export function drawMapScenery(ctx,{episode,rows,tileSize=32}={}) {
-  if(episode==='crossing-light') drawReedwakeScene(ctx,{rows,tileSize});
+export function drawMapScenery(ctx,{episode,rows,tileSize=32,game}={}) {
+  if(episode==='crossing-light') drawReedwakeScene(ctx,{rows,tileSize,game});
   const items=getEpisodeScenery(episode,rows || []);
   for(const item of items) {
     if(item.kind==='landmark') drawLandmark(ctx,item.art,item.x*tileSize,item.y*tileSize,item.w*tileSize);
@@ -443,7 +444,7 @@ export function drawMapScenery(ctx,{episode,rows,tileSize=32}={}) {
 // An authored composition for the actual Reedwake terrain. This adds ground
 // treatment to traversable cells and puts opaque scenery only on blocked cells.
 // The guards deliberately skip features if a future content map changes.
-export function drawReedwakeScene(ctx,{rows=[],tileSize=32}={}) {
+export function drawReedwakeScene(ctx,{rows=[],tileSize=32,game}={}) {
   const unit=tileSize/16;
   const p=(c,x,y,w,h)=>rect(ctx,c,x*unit,y*unit,w*unit,h*unit);
   const is=(x,y,chars)=>typeof rows[y]?.[x]==='string' && chars.includes(rows[y][x]);
@@ -490,7 +491,7 @@ export function drawReedwakeScene(ctx,{rows=[],tileSize=32}={}) {
   }
   // Timber ground leads continuously from the existing bridges and landing.
   for(const y of [3,5,9]) for(let x=8;x<=18;x++) {
-    const landing=y===3&&x>=11, approach=(y===5||y===9)&&x>=9&&x<=11;
+    const landing=y===3&&x>=11, approach=(y===5||y===9)&&(is(x,y,'=')||is(x-1,y,'=')||is(x+1,y,'='));
     if((landing||approach)&&is(x,y,'.=')) {
       p('#70563e',x*16,y*16+3,16,11);
       for(let plank=0;plank<4;plank++) { p('#ad8b59',x*16+plank*4,y*16+3,3,10); p('#806443',x*16+plank*4,y*16+4,2,9); }
@@ -498,12 +499,22 @@ export function drawReedwakeScene(ctx,{rows=[],tileSize=32}={}) {
     }
   }
   // A narrow skiff sits lengthwise in three blocked water cells, never on grass.
-  if(area(10,1,1,3,'~')) {
+  const skiff=mooring(rows);
+  if(skiff) {
+    ctx.save(); ctx.translate((skiff.x-10)*tileSize,0);
     p('#132935',162,21,12,39); p('#76573a',164,20,7,2); p('#9d7548',162,22,11,34); p('#8b643f',164,56,7,4);
     p('#d0a869',162,24,1,30); p('#d0a869',172,24,1,30); p('#4c4433',164,25,7,29);
     for(const y of [30,40,50]) { p('#ad8651',164,y,7,2); p('#d5b67c',164,y,7,1); }
     p('#c2aa75',174,26,1,26); p('#e0c996',173,27,3,5);
     p('#d4c193',173,39,3,1); p('#d4c193',175,39,1,10);
+    ctx.restore();
+  }
+  const ferry=crossingState(game).ferry && mooring(rows,true);
+  if(ferry) {
+    const x=ferry.x*16,y=ferry.y*16;
+    p('#1b3641',x+1,y+4,14,25);p('#cc935c',x+2,y+2,12,27);p('#654333',x+4,y+4,8,22);
+    for (const n of [7,15,23]) p('#e7b879',x+3,y+n,10,2);
+    p('#483538',x+5,y+1,6,6);p('#ffe591',x+6,y+2,4,4);
   }
   // The blocked grove beside the keeper becomes a work shelter, not a misplaced
   // ferry. All opaque canopy/posts/barrels stay inside the original # footprint.

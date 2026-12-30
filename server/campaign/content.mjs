@@ -1,4 +1,5 @@
 import { CAMPAIGN_SUMMARY, localizedText, normalizeLocale } from '../../public/shared/campaign-content.mjs';
+import { REEDWAKE } from '../../public/shared/reedwake.mjs';
 export { localizedText, normalizeLocale };
 
 const L = (en, zh) => ({ en, 'zh-CN': zh });
@@ -10,7 +11,6 @@ const decision = (key, value) => ({ type: 'decision', key, value });
 const clue = (en, zh) => ({ type: 'clue', text: L(en, zh) });
 const choice = (id, en, zh, effects) => ({ id, text: L(en, zh), once: true, effects });
 const ACTOR_ART = {
-  'p0-keeper': 'keeper', 'p0-cook': 'mender', 'p0-lamp': 'lantern', 'p0-ember': 'brazier', 'p0-watermarks': 'watermarks',
   'p1-grower': 'grower', 'p1-rafter': 'rafter', 'p1-seedkeeper': 'grower',
   'p1-root-braid': 'root-braid', 'p1-marking-post': 'waypost', 'p1-memory-tree': 'orchard',
   'p2-clockkeeper': 'scholar', 'p2-gardener': 'grower', 'p2-apprentice': 'mender',
@@ -18,9 +18,12 @@ const ACTOR_ART = {
   'p3-skykeeper': 'keeper', 'p3-seedmender': 'mender', 'p3-roadwarden': 'warden',
   'p3-west-light': 'lantern', 'p3-middle-light': 'lantern', 'p3-east-light': 'lantern', 'p3-rescue-cradle': 'seed',
 };
-const actor = (id, en, zh, x, y, dialogue, choices) => ({
-  id, name: L(en, zh), position: { x, y }, art: ACTOR_ART[id], dialogue, choices, choicePolicy: 'one-per-party', source: original,
-});
+const storySite = (site, dialogue, choices) => ({ ...site, dialogue, choices, choicePolicy: 'one-per-party', source: original });
+const actor = (id, en, zh, x, y, dialogue, choices) => storySite({
+  id, name: L(en, zh), position: { x, y }, art: ACTOR_ART[id],
+}, dialogue, choices);
+const crossingSites = new Map([...REEDWAKE.npcs, ...REEDWAKE.interactables].map(site => [site.id, site]));
+const crossingSite = (id, dialogue, choices) => storySite(crossingSites.get(id), dialogue, choices);
 const foe = (id, definitionId, x, y, minPlayers = 2) => ({ id, definitionId, position: { x, y }, minPlayers });
 const encounter = (id, title, region, monsters) => ({
   id, title, region: { id: id + '-region', ...region },
@@ -35,6 +38,7 @@ const illustration = (en, zh, focalPosition) => ({
 });
 
 export const CONTENT_SCHEMA_VERSION = 1;
+export const CONTENT_REVISION = REEDWAKE.contentRevision;
 export const PREDICATE_TYPES = Object.freeze(['all', 'flag', 'encounter-cleared', 'npc-interacted', 'choice']);
 export const EFFECT_TYPES = Object.freeze(['flag', 'decision', 'item', 'heal', 'gold', 'clue']);
 export const PRIVATE_GOAL_TYPES = Object.freeze(['interact-count', 'help-count', 'complete']);
@@ -124,44 +128,38 @@ export const PRIVATE_GOALS = [
 
 const prologue = {
   ...CAMPAIGN_SUMMARY.episodes[0],
-  location: L('Reedwake Crossing', '苇醒渡口'),
+  location: REEDWAKE.location,
   intro: L(
     'By dusk, the ferry lamp at Reedwake is blinking like a sleepy eye. Across the water, travelers answer with little cooking fires, unable to find the landing through the mist. Oru Reedhand sets a cold lantern between you. “This road belongs to whoever keeps the next light burning. Will you help me make a beginning?”',
     '暮色中，苇醒渡口的灯像困倦的眼睛一样闪烁。水对岸的旅人点起小小的炊火，却找不到雾里的码头。苇手·奥鲁把一盏冷灯放在你们中间：“谁愿意守住下一盏灯，这条路就属于谁。愿意和我一起，做个开始吗？”'),
-  map: [
-    '#####################', '#.........~.........#', '#.....###.~.........#',
-    '#.....###.~.........#', '#.........~.........#', '#.####....=.........#',
-    '#.####....~.........#', '#.........~.........#', '#.........~...###...#',
-    '#.........=...###...#', '#.........~.........#', '#.........~.........#',
-    '#####################',
-  ],
-  spawn: [{ x: 2, y: 10 }, { x: 3, y: 10 }, { x: 4, y: 10 }, { x: 2, y: 11 }, { x: 3, y: 11 }],
-  camp: { position: { x: 5, y: 10 }, name: L('The First Fire', '第一堆篝火') },
+  map: REEDWAKE.rows,
+  spawn: REEDWAKE.spawn,
+  camp: { position: REEDWAKE.camp, name: L('The First Fire', '第一堆篝火') },
   encounters: [encounter('p0-rushes', L('Sparks in the Rushes', '芦苇间的火星'), { x: 12, y: 4, w: 7, h: 4 }, [
     foe('p0-wickling-a', 'wickling', 14, 5), foe('p0-wickling-b', 'wickling', 16, 6),
     foe('p0-wickling-c', 'wickling', 18, 6, 4),
   ])],
   npcs: [
-    actor('p0-keeper', 'Oru Reedhand', '苇手·奥鲁', 4, 3,
+    crossingSite('p0-keeper',
       L('We have oil for tonight, but the next boat may arrive late. A road needs a promise as much as it needs a lamp. What shall ours be?', '今晚的灯油够用，可下一班船也许会迟到。一条路既需要灯，也需要约定。我们该许下怎样的约定？'), [
         choice('shared-oil', 'Keep a common oil jar for anyone who arrives.', '留一罐公用灯油，给每个抵达的人。', [decision('road-charter', 'share'), flag('p0-charter')]),
         choice('watched-reserve', 'Keep a reserve, with a keeper responsible for each refill.', '留好备用灯油，每次补充都由值守者负责。', [decision('road-charter', 'steward'), flag('p0-charter')]),
       ]),
-    actor('p0-cook', 'Tavi of the Blue Pot', '蓝锅塔薇', 6, 10,
+    crossingSite('p0-cook',
       L('The little reed things are not hunting us. They are lost sparks looking for a wick. Give each other room, and keep an eye on whoever crosses first.', '那些芦苇小家伙不是在狩猎，只是寻找灯芯的迷路火星。给彼此留些空隙，照看第一个过桥的人。'), [
         choice('listen-to-tavi', 'Ask how the Lantern Road began.', '询问灯火之路的来历。', [clue('The waystations were built by neighbors, one winter at a time. No king owns the flame.', '驿站是邻里们一个冬天接一个冬天搭起来的。没有哪位国王拥有这火焰。')]),
       ]),
   ],
   interactables: [
-    actor('p0-lamp', 'Crossing Lamp', '渡灯', 18, 3,
+    crossingSite('p0-lamp',
       L('The lamp’s mirrored hood has turned toward the reeds. A hand wheel can return its beam to the landing; the passage will be safe once the loose sparks settle.', '渡灯的反光罩转向了芦苇。摇动手轮就能把光束转回码头；等游散的火星安定下来，水道便能重新通行。'), [
         choice('aim-the-lamp', 'Turn the beam toward the ferry landing.', '把光束转向渡船码头。', [flag('p0-lamp')]),
       ]),
-    actor('p0-ember', 'Traveler’s Brazier', '旅人火盆', 4, 8,
+    crossingSite('p0-ember',
       L('A charcoal glow survives beneath yesterday’s ash. Five handprints mark the iron rim; there is room for more.', '昨日的炉灰下仍有炭火微亮。铁盆沿上留着五枚手印，旁边还有位置。'), [
         choice('carry-the-ember', 'Set a coal inside the traveling lantern.', '把一块炭火放进随行灯里。', [flag('p0-ember'), { type: 'item', itemId: 'shared_ember', count: 1 }]),
       ]),
-    actor('p0-watermarks', 'Ferry Watermarks', '渡口水位记', 8, 5,
+    crossingSite('p0-watermarks',
       L('Notches record flood years beside the names of people who rebuilt the crossing. The newest mark is still blank.', '洪水年份刻在重建渡口的人名旁边。最新的一道刻痕旁还没有名字。'), [
         choice('remember-the-crossing', 'Read the names aloud together.', '一起念出那些名字。', [clue('Reedwake survives because its travelers become its keepers.', '苇醒渡口得以留存，是因为旅人也会成为守灯人。')]),
       ]),
@@ -172,7 +170,7 @@ const prologue = {
     objective('p0-carry', L('Take the shared ember', '带上共同守护的火种'), flag('p0-ember')),
     objective('p0-clear', L('Settle the loose sparks', '让游散的火星安定'), cleared('p0-rushes')),
   ],
-  exit: { position: { x: 18, y: 10 }, predicate: all(flag('p0-charter'), flag('p0-lamp'), flag('p0-ember'), cleared('p0-rushes')) },
+  exit: { position: REEDWAKE.exit, predicate: all(flag('p0-charter'), flag('p0-lamp'), flag('p0-ember'), cleared('p0-rushes')) },
   outro: L('A bell answers from the far bank. Your little lantern holds its first shared ember, and the ferry brings news: upstream, the orchard rafts have started walking.', '对岸响起了回应的铃声。小灯里安放着你们共同守护的第一枚火种，渡船也带来新消息：上游的果园木筏，开始行走了。'),
   chronicle: { summary: L('At Reedwake, the party restored a crossing and chose its first promise.', '在苇醒渡口，队伍修复了渡灯，并定下第一个约定。'), decisionKeys: ['road-charter'] },
   illustration: illustration('An amber campfire and cold ferry lamp beside blue evening reeds, five unmarked mugs, a distant answering light; original pixel composition, no lettering.', '蓝色暮苇旁的琥珀篝火与冷渡灯、五只无字杯子、远处回应的一点灯光；原创像素构图，不画文字。', '7% 65%'),
@@ -418,7 +416,66 @@ export const CAMPAIGN = {
   playtestStatus: 'not-yet-observed',
 };
 
-export function getEpisode(indexOrId) {
-  if (Number.isInteger(indexOrId)) return CAMPAIGN.episodes[indexOrId] || null;
-  return CAMPAIGN.episodes.find(episode => episode.id === indexOrId) || null;
+// Pre-revision saves may contain actors, dropped weapons or a suspended
+// reaction on a tile that is now river. Never reproject those saves.
+const originalCrossing = {
+  ...prologue,
+  map: [
+    '#####################', '#.........~.........#', '#.....###.~.........#',
+    '#.....###.~.........#', '#.........~.........#', '#.####....=.........#',
+    '#.####....~.........#', '#.........~.........#', '#.........~...###...#',
+    '#.........=...###...#', '#.........~.........#', '#.........~.........#',
+    '#####################',
+  ],
+};
+
+export function getEpisode(indexOrId, contentRevision = CONTENT_REVISION) {
+  const episode = Number.isInteger(indexOrId) ? CAMPAIGN.episodes[indexOrId] : CAMPAIGN.episodes.find(e => e.id === indexOrId);
+  if (episode === prologue && contentRevision === 1) return originalCrossing;
+  return episode || null;
+}
+
+// Only these public, bilingual lines are eligible for a given committed
+// choice. The first line is always usable without a provider or a dice roll.
+const line = (id, en, zh) => ({ id, text: L(en, zh) });
+export function reedwakeReplies(game, targetId, choiceId) {
+  if (game.episodeIndex !== 0) return [];
+  const charter = game.decisions['road-charter'];
+  if (targetId === 'p0-keeper' && choiceId === 'shared-oil' && charter === 'share') return [
+    line('oru-open-jar', 'I’ll leave the jar on the low step. Even the smallest hand can reach it there.', '我把油罐放在最下面那级台阶上。这样，再小的手也够得着。'),
+    line('oru-last-boat', 'Then a stranger coming off the last boat can light a wick without knocking on my door.', '这样，末班船上下来的陌生人不用敲我的门，也能点亮灯芯了。'),
+  ];
+  if (targetId === 'p0-keeper' && choiceId === 'watched-reserve' && charter === 'steward') return [
+    line('oru-first-watch', 'I’ll take the first watch. When I hand over the jar at dawn, I’ll show the next keeper how high to fill it.', '头一班我来守。天亮交接油罐时，我会把添油的刻度指给下一位守灯人看。'),
+    line('oru-oil-mark', 'See the notch under the handle? I’ll teach each keeper to check it before the last ferry.', '看见提手下那道刻痕了吗？我会教每一位守灯人在末班船到来前核对油量。'),
+  ];
+  if (targetId !== 'p0-cook' || choiceId !== 'listen-to-tavi') return [];
+  if (charter === 'share') return [
+    line('tavi-common-pot', 'Our first waystation was a pot of soup with the lid left off. Your oil jar will do the same kindness for cold hands.', '第一座驿站，其实是一锅没盖盖子的热汤。你们那罐公用灯油，也能暖一双冻僵的手。'),
+    line('tavi-soup-ladle', 'My gran left a ladle by the road so latecomers could help themselves. I think she’d like your jar.', '当年外婆把汤勺留在路旁，好让晚到的人自己盛汤。我想她会喜欢你们那只油罐。'),
+  ];
+  if (charter === 'steward') return [
+    line('tavi-pot-watch', 'We took turns tending this pot through the first hard winter. Now Oru has a watch to pass on, too.', '头一个寒冬，大伙儿轮流看着这口锅。如今奥鲁也有一班岗要交给后来人了。'),
+    line('tavi-night-watch', 'My gran and her neighbor traded the night watch for years. That was the beginning of the road. You’ve given the lamp a watch of its own.', '外婆和邻居轮流守了好多年的夜，这条路就是这样开始的。如今渡灯也有人轮值了。'),
+  ];
+  if (game.supplies.shared_ember) return [
+    line('tavi-carried-coal', 'Just like that coal you’re carrying. One winter a neighbor took a live ember to the next bend. We followed with the pot.', '就像你们带的那枚炭火。有年冬天，一位邻居把火种送到了下个河湾。我们就提着锅跟了去。'),
+    line('tavi-blue-pot', 'A coal from under this blue pot warmed our very first waystation. Mind you keep that little ember dry.', '从这口蓝锅底下夹出的一枚炭火，暖了我们第一座驿站。记得别让你们的小火种淋湿了。'),
+  ];
+  return [
+    line('tavi-first-bowl', 'It started with one extra bowl at supper. Come winter, every bend in the river had a fire and a place for a stranger.', '起初只是晚饭时多摆了一只碗。到了冬天，每个河湾都有一堆火，等着陌生人落座。'),
+    line('tavi-first-winter', 'The first winter, we hung a lamp over this pot so folk could find supper through the fog. The next village hung one, too.', '头年冬天，我们在锅上方挂了盏灯，让人循着雾里的光来吃晚饭。后来，隔壁村也挂了一盏。'),
+  ];
+}
+
+export function episodeSummary(chapter, decisions) {
+  if (chapter.id === prologue.id) {
+    if (decisions['road-charter'] === 'share') return L(
+      'You left a common jar of oil at Reedwake. The next traveler can light a lantern even after the keeper has gone to bed.',
+      '你们在苇醒渡口留了一罐公用灯油。即使守灯人已经睡下，下一位旅人也能自己点亮灯笼。');
+    if (decisions['road-charter'] === 'steward') return L(
+      'You put the reserve oil in the keepers’ care. Oru takes the first watch and will pass the jar on at dawn.',
+      '你们把备用灯油托付给了轮值的守灯人。奥鲁守头一班，天明便把油罐交到下一位手中。');
+  }
+  return chapter.chronicle.summary;
 }

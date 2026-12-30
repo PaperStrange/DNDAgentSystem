@@ -2,11 +2,15 @@
   "name": "dnd-agent-system",
   "version": "1.0.0",
   "private": true,
-  "description": "The Lantern Road: an original bilingual cooperative pixel fantasy campaign for 2–5 players",
+  "description": "The Lantern Road, a bilingual fantasy campaign for 2–5 friends with a playable solo preview",
   "type": "module",
   "main": "release/desktop/main.mjs",
   "scripts": {
     "start": "node server/index.mjs",
+    "showcase": "node tools/showcase.mjs",
+    "backup": "node tools/reedwake-backup.mjs",
+    "backup:watch": "node tools/reedwake-backup.mjs --watch",
+    "backup:status": "node tools/reedwake-backup.mjs --status",
     "test": "node tools/run-tests.mjs",
     "extract:pdf": "node tools/extract-pdf.mjs",
     "sim": "node simulate/bots.mjs",
@@ -28,6 +32,7 @@
     "typecheck": "tsc -p tsconfig.campaign.json",
     "test:campaign-browser": "node tools/campaign-ui-smoke.mjs",
     "test:art-lab": "node tools/art-lab-smoke.mjs",
+    "test:showcase": "node tools/showcase-smoke.mjs",
     "sim:campaign": "node tools/campaign-sim.mjs"
   },
   "dependencies": {

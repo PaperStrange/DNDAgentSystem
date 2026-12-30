@@ -1,5 +1,12 @@
 {
   "version": 1,
+  "reedwake": {
+    "cast": "reedwake/README.md",
+    "sound": "sound/README.md",
+    "fonts": "type/README.md",
+    "three": "public/vendor/three/provenance.json",
+    "world": ["public/js/campaign/landing.mjs", "public/js/campaign/landscape.mjs", "public/js/campaign/estuary.mjs"]
+  },
   "retrievedAt": "2026-12-02",
   "families": [
     {

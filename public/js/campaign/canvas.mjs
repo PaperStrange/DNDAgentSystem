@@ -20,6 +20,16 @@ function renderer(canvas, paint) {
   return { invalidate, dispose() { disposed = true; cancelAnimationFrame(frame); motion.removeEventListener('change', invalidate); } };
 }
 export function portrait(preset, size = 64, { visualStyle = 'pixel' } = {}) {
+  if (visualStyle === 'diorama' && ['fighter', 'rogue', 'cleric', 'oru', 'tavi', 'wickling'].includes(preset)) {
+    const image = el('img', 'model-portrait');
+    image.alt = ''; image.width = size; image.height = size; image.draggable = false;
+    image.addEventListener('error', () => {
+      const fallback = { oru: 'keeper', tavi: 'mender' }[preset] || preset;
+      image.replaceWith(portrait(fallback, size, { visualStyle: 'tabletop' }));
+    }, { once: true });
+    image.src = '/assets/campaign/reedwake/' + preset + '.webp';
+    return image;
+  }
   const canvas = el('canvas'); canvas.width = size; canvas.height = size; canvas.setAttribute('aria-hidden', 'true');
   const paint = () => { const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, size, size); (visualStyle === 'storybook' ? drawStorybookPortrait : visualStyle === 'tabletop' ? drawTabletopPortrait : drawPortrait)(ctx, preset || 'fighter', 0, 0, size); };
   paint(); ready.then(() => { if (canvas.isConnected) paint(); }); return canvas;
@@ -42,6 +52,12 @@ const movementTiles = dioramaReachable;
 
 export function tacticalMap(game, options) {
   if (options.visualStyle === 'diorama') return dioramaMap(game, options);
+  if (options.stage && options.stage !== 'play') {
+    const viewport = el('div', 'map-scroll illustrated-camp');
+    const drawing = scene({ visualStyle: options.visualStyle });
+    viewport.appendChild(drawing.canvas);
+    return { viewport, ...drawing };
+  }
   let { visualStyle = 'pixel', locale, t, selection, targetId, action = 'move', zoom = 48, overview = false, version = 0, scroll, onScroll, onTile, onSelection, memberId } = options;
   const map = game.map || {}, rows = map.rows || [], width = map.width || rows[0]?.length || 16, height = map.height || rows.length || 12;
   const dpr = devicePixelRatio || 1, tileSize = Math.max(16, (overview ? Math.ceil(zoom * dpr / 16) : Math.round(zoom * dpr / 16)) * 16), cssTile = overview ? zoom : tileSize / dpr;
@@ -50,9 +66,10 @@ export function tacticalMap(game, options) {
   canvas.style.width = width * cssTile + 'px'; canvas.style.height = height * cssTile + 'px';
   canvas.tabIndex = 0; canvas.dataset.focus = 'tactical-map'; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', t('mapLabel'));
   viewport.appendChild(canvas);
-  const actors = game.actors || [], me = actors.find(actor => actor.memberId === memberId), canMove = game.reaction?.type === 'free-movement' && game.reaction.memberId === memberId || action === 'move' && (!game.turn || game.turn.memberId === memberId) && !game.reaction;
+  let actors = game.actors || [], me = actors.find(actor => actor.memberId === memberId);
+  const canMove = () => game.reaction?.type === 'free-movement' && game.reaction.memberId === memberId || action === 'move' && (!game.turn || game.turn.memberId === memberId) && !game.reaction;
   let cursor = selection || me?.position || { x: 1, y: 1 }, disposed = false;
-  const reachable = canMove ? movementTiles(game, me) : new Set();
+  let reachable = canMove() ? movementTiles(game, me) : new Set();
   const ctx = canvas.getContext('2d');
   const tile = visualStyle === 'storybook' ? drawStorybookTile : visualStyle === 'tabletop' ? drawTabletopTile : drawTile, actorArt = visualStyle === 'storybook' ? drawStorybookActor : visualStyle === 'tabletop' ? drawTabletopActor : drawActor, scenery = visualStyle === 'storybook' ? drawStorybookMapScenery : visualStyle === 'tabletop' ? drawTabletopMapScenery : drawMapScenery;
   let lastRenderedVersion = null, renderedActors = [], renderedTurnActorId = null;
@@ -89,10 +106,23 @@ export function tacticalMap(game, options) {
     lastRenderedVersion = version; renderedActors = actors.map(actor => ({ id: actor.id, hp: actor.hp, position: { ...actor.position } })); renderedTurnActorId = game.turn?.actorId || null;
     if (cursor) { ctx.lineWidth = Math.max(2, tileSize / 16); ctx.strokeStyle = '#0c1821'; ctx.strokeRect(cursor.x * tileSize + 3, cursor.y * tileSize + 3, tileSize - 6, tileSize - 6); ctx.strokeStyle = '#fff2bd'; ctx.strokeRect(cursor.x * tileSize + 5, cursor.y * tileSize + 5, tileSize - 10, tileSize - 10); }
   });
-  const center = point => { viewport.scrollLeft = (point.x + .5) * cssTile - viewport.clientWidth / 2; viewport.scrollTop = (point.y + .5) * cssTile - viewport.clientHeight / 2; };
-  const viewPoint = point => { const left = point.x * cssTile, top = point.y * cssTile; if (left < viewport.scrollLeft || left + cssTile > viewport.scrollLeft + viewport.clientWidth || top < viewport.scrollTop || top + cssTile > viewport.scrollTop + viewport.clientHeight) center(point); };
+  // The world fills the window behind the HUD. Its padding reserves the
+  // action dock, camera tools and heading, including on a narrow phone.
+  function viewPoint(point, force = false) {
+    const style = getComputedStyle(viewport);
+    const left = parseFloat(style.paddingLeft), top = parseFloat(style.paddingTop);
+    const right = viewport.clientWidth - parseFloat(style.paddingRight);
+    const bottom = viewport.clientHeight - parseFloat(style.paddingBottom);
+    const x = canvas.offsetLeft + point.x * cssTile, y = canvas.offsetTop + point.y * cssTile;
+    if (force || x < viewport.scrollLeft + left || x + cssTile > viewport.scrollLeft + right ||
+        y < viewport.scrollTop + top || y + cssTile > viewport.scrollTop + bottom) {
+      viewport.scrollLeft = x + cssTile / 2 - (left + right) / 2;
+      viewport.scrollTop = y + cssTile / 2 - (top + bottom) / 2;
+    }
+  }
+  const center = point => viewPoint(point, true);
   const choose = point => { if (point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) return; cursor = point; onSelection?.(point); drawing.invalidate(); };
-  const position = event => { const rect = canvas.getBoundingClientRect(); return { x: Math.floor((event.clientX - rect.left) / cssTile), y: Math.floor((event.clientY - rect.top) / cssTile) }; };
+  const position = event => { const rect = canvas.getBoundingClientRect(); return { x: Math.floor((event.clientX - rect.left) * width / rect.width), y: Math.floor((event.clientY - rect.top) * height / rect.height) }; };
   let pointer = null, dragged = false;
   canvas.addEventListener('pointerdown', event => { pointer = { x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop }; dragged = false; });
   canvas.addEventListener('pointermove', event => { if (!pointer || !event.buttons) return; const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y; if (Math.abs(dx) + Math.abs(dy) > 8) { dragged = true; if (event.pointerType === 'mouse') { viewport.scrollLeft = pointer.left - dx; viewport.scrollTop = pointer.top - dy; } } });
@@ -106,7 +136,20 @@ export function tacticalMap(game, options) {
   });
   viewport.addEventListener('scroll', () => onScroll?.({ left: viewport.scrollLeft, top: viewport.scrollTop }), { passive: true });
   requestAnimationFrame(() => { if (disposed) return; if (scroll) { viewport.scrollLeft = scroll.left; viewport.scrollTop = scroll.top; } else if (!overview) center(cursor); });
-  return { canvas, viewport, center: () => center(me?.position || cursor), project(point) { return { x: (point.x + .5) * cssTile, y: (point.y + .5) * cssTile }; }, select(point, selectedTargetId) { cursor = point; if (selectedTargetId !== undefined) targetId = selectedTargetId; drawing.invalidate(); }, diagnostics() { return { renderer: 'canvas2d', lastRenderedVersion, actors: renderedActors, turnActorId: renderedTurnActorId, signature: JSON.stringify({ actors: renderedActors, turnActorId: renderedTurnActorId }) }; }, dispose() { disposed = true; drawing.dispose(); }, describe(point) {
+  // The caller remounts on style, geometry or tile-size changes only. Ordinary
+  // snapshot updates retain the real scroll container and keyboard focus.
+  function update(nextGame, nextOptions) {
+    const prior = me;
+    game = nextGame;
+    ({ locale, t, selection, targetId, action, version, onScroll, onTile, onSelection, memberId } = nextOptions);
+    canvas.setAttribute('aria-label', t('mapLabel')); viewport.setAttribute('aria-label', t('mapPan'));
+    actors = game.actors || []; me = actors.find(actor => actor.memberId === memberId);
+    reachable = canMove() ? movementTiles(game, me) : new Set();
+    cursor = selection || me?.position || cursor;
+    if (me && (prior?.id !== me.id || me.position.x !== prior.position.x || me.position.y !== prior.position.y)) viewPoint(cursor);
+    drawing.invalidate();
+  }
+  return { canvas, viewport, update: options.stage ? update : undefined, center: point => center(point || me?.position || cursor), project(point) { return { x: (point.x + .5) * cssTile, y: (point.y + .5) * cssTile }; }, select(point, selectedTargetId) { cursor = point; if (selectedTargetId !== undefined) targetId = selectedTargetId; drawing.invalidate(); }, diagnostics() { return { renderer: 'canvas2d', lastRenderedVersion, actors: renderedActors, turnActorId: renderedTurnActorId, signature: JSON.stringify({ actors: renderedActors, turnActorId: renderedTurnActorId }) }; }, dispose() { disposed = true; drawing.dispose(); }, describe(point) {
     const actor = actors.find(item => item.position.x === point.x && item.position.y === point.y);
     if (actor) return t('targetAt', { name: localized(actor.name, locale), hp: actor.hp, maxHp: actor.maxHp });
     const landmark = [...game.npcs || [], ...game.interactables || []].find(item => item.position.x === point.x && item.position.y === point.y);

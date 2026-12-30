@@ -1,0 +1,128 @@
+// A transparent ribbon outlines the area in reach. Open corners keep terrain
+// legible. Symbols distinguish people, story objects and opponents by shape.
+const label = (text,lang) => typeof text === 'string' ? text : text?.[lang] || text?.en;
+export function guide(kit,scene,surface,project,reachable) {
+  const { THREE:T,software,group,bright,part,geometry,own }=kit;
+  const root=group(scene);
+  const markers = document.createElement('div');
+  markers.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;user-select:none';
+  markers.className='scene-markers';
+  markers.setAttribute('aria-hidden','true');
+  surface.append(markers);
+  const labels=[];
+  const square = geometry('RingGeometry',.62,.672,4,1,Math.PI/4);
+  const ring = geometry('RingGeometry',.428,.48,32);
+  const outline = geometry('RingGeometry',.407,.503,32);
+  function mesh(geo, tint, alpha) {
+    const mat=own(new T.MeshBasicMaterial({color:tint,opacity:alpha,transparent:true,side:T.DoubleSide,
+      depthTest:false,depthWrite:false,toneMapped:false, fog:false}));
+    const node=part(root,geo,mat,0,0,0);
+    node.rotation.x=-Math.PI/2;
+    node.renderOrder=11;
+    node.castShadow=false;
+    return node;
+  }
+  const cursor=mesh(square,'#fff2b5',.96);
+  const focus=mesh(outline,'#1b151c',.94), hero=mesh(ring,'#ffcc59',1);
+  focus.renderOrder=12;hero.renderOrder=13;cursor.renderOrder=14;
+  const target=mesh(ring,'#fff2d0',.97);
+  const spaces=group(root);
+  const floor=own(new T.MeshBasicMaterial({color:'#ffe49c',transparent:true,opacity:.12,toneMapped:false,depthWrite:false,side:T.DoubleSide}));
+  const edge=own(new T.MeshBasicMaterial({color:'#ffda7c',transparent:true,opacity:.91,toneMapped:false,depthWrite:false,side:T.DoubleSide}));
+  const corners=own(new T.MeshBasicMaterial({color:'#fbeca9',transparent:true,opacity:.45,toneMapped:false,depthWrite:false,side:T.DoubleSide}));
+  function tileMesh(mat) {
+    const geo=new T.BufferGeometry();
+    const node=new T.Mesh(geo,mat);
+    node.renderOrder=9;spaces.add(node);
+    return geo;
+  }
+  const mats = [tileMesh(floor),tileMesh(edge),tileMesh(corners)];
+  function area(cells,rows) {
+    spaces.visible=!!cells.size;
+    if (!cells.size) return;
+    const a=[],b=[],d=[];
+    function quad(out,x,y,z,w,h) {
+      out.push(x,y,z,x+w,y,z,x+w,y,z+h,x,y,z,x+w,y,z+h,x,y,z+h);
+    }
+    for(const key of cells) {
+      const [x,z]=key.split(',').map(Number);
+      const y=rows[z]?.[x]==='='?.098:.034;
+      if(!software)quad(a,x+.043,y,z+.043,.914,.914);
+      for(let side=0;side<2;side++) {
+        if(!cells.has((x+side*2-1)+','+z))quad(b,x+.014+.95*side,y+.002,z+.01,.023,.984);
+        if(!cells.has(x+','+(z+side*2-1)))quad(b,x+.01,y+.002,z+.014+.95*side,.984,.023);
+        if(!software)for(let i=0;i<2;i++) {
+          quad(d,x+.043+.826*i,y+.003,z+.043+.898*side,.114,.016);
+          quad(d,x+.043+.898*i,y+.003,z+.043+.826*side,.016,.114);
+        }
+      }
+    }
+    for(const [i,vertices] of [a,b,d].entries()){
+      const geo=mats[i];
+      geo.dispose();
+      geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+      geo.computeBoundingSphere();
+      spaces.children[i].visible=vertices.length>0;
+    }
+  }
+  let game,opts,shown=true,chosen,main;
+  function mark(entity,icon,height,urgent=false,selected=false) {
+    const span=document.createElement('span');
+    const bg = urgent ? '#581e21' : '#152026', fg = urgent ? '#ffd1a6' : '#ffe09c';
+    span.className='scene-marker';
+    span.dataset.entity=entity.id;
+    span.textContent=icon;
+    const title=selected ? label(entity.name,opts.locale) : '';
+    if(title)span.textContent+=' '+title;
+    span.style.cssText='display:block;position:absolute;top:0;left:0;max-width:184px;border:1px solid '+fg+
+      ';color:'+fg+';background:'+bg+';pointer-events:none;box-shadow:0 1px 5px #0c0c16aa;border-radius:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:21px;text-align:center;font:bold 13px/19px system-ui;padding:0 '+(title?'7':'3')+'px;';
+    markers.append(span);
+    labels.push({span,entity,height});
+  }
+  function sync(next,options,selection,selectionId) {
+    game=next;opts=options;shown=!opts.stage || opts.stage==='play';
+    root.visible=shown;
+    labels.length=0;markers.replaceChildren();
+    if(!shown)return;
+    main=game.actors.find(a=>a.memberId===options.memberId) || game.me;
+    const turn=game.turn, current=game.actors.find(a=>a.id===turn?.actorId) || main;
+    chosen=current?.id;
+    const move=game.reaction?.type==='free-movement'&&game.reaction.memberId===opts.memberId ||
+      (opts.action||'move')==='move'&&(!turn||turn.memberId===opts.memberId)&&!game.reaction;
+    area(move?reachable(game,main):new Set(),game.map.rows);
+    const ground=p=>game.map.rows[p.y]?.[p.x]==='='?.106:.042;
+    const put=(obj,p)=>{
+      obj.visible=!!p;
+      if(p)obj.position.set(p.x+.5,ground(p),p.y+.5);
+    };
+    put(focus,current?.position);put(hero,current?.position);put(cursor,selection);
+    const exit={id:'exit',name:opts.locale==='zh-CN'?'渡口':'Landing',position:game.map.exit?.position||game.map.exit};
+    const finished=game.objectives.length && game.objectives.every(o=>o.complete);
+    const entries=[...game.npcs,...game.interactables,exit,...game.actors];
+    put(target,entries.find(a=>a.id===selectionId && a.id!==chosen)?.position);
+    if(!opts.stage || opts.overview)return;
+    for(const item of entries){
+      if(item.dead || !item.position)continue;
+      const selected=item.id===selectionId;
+      if(item.kind==='player') {
+        if(item.downed || selected || item.hp<item.maxHp)mark(item,item.hp+'/'+item.maxHp,1.63,item.downed,selected);
+      } else if(item.kind==='monster')mark(item,'◆ '+item.hp,1.02,true,selected);
+      else if(item===exit) {if(selected || finished)mark(item,'➤',2.48,false,selected);}
+      else if(!item.resolved || selected) {
+        const npc=game.npcs.includes(item);
+        mark(item,npc?'…':'✦',npc?1.63:item.id==='p0-lamp'?2.86:1.26,false,selected);
+      }
+    }
+  }
+  function tick(heads) {
+    if(!shown)return;
+    for(const {span,entity,height} of labels){
+      const actor=heads.find(h=>h.id===entity.id);
+      const p=project(actor?{x:actor.x-.5,y:actor.z-.5}:entity.position,height);
+      span.style.transform='translate('+Math.round(p.x)+'px,'+Math.round(p.y)+'px) translate(-50%,-100%)';
+    }
+    const actor=heads.find(h=>h.id===chosen);
+    if(actor)for(const item of [focus,hero]){item.position.x=actor.x;item.position.z=actor.z;}
+  }
+  return { sync,tick,dispose(){markers.remove(); for(const geo of mats)geo.dispose();} };
+}

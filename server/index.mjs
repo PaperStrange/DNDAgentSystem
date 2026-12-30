@@ -28,6 +28,7 @@ const pub = resolve(root, 'public');
 const legacyEnabled = process.env.DND_ENABLE_LEGACY === '1';
 const artLabEnabled = process.env.DND_ART_LAB === '1';
 const artLab = artLabEnabled ? createArtLab() : null;
+const solo = process.env.DND_SOLO_PREVIEW === '1' ? createArtLab({ solo: true }) : null;
 mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
 const releaseLock = acquireServerLock();
 process.once('exit', releaseLock);
@@ -69,7 +70,9 @@ const runtime = new DurableRuntime(rooms, players, accountSessions, { onFailure(
   }
   setTimeout(() => process.exit(1), 20);
 } });
-const narrator = createCampaignNarrator({ storage, pilot, runMutation: fn => runtime.run(fn), onChange: broadcastCampaign });
+const npcDialogue = process.env.DND_NPC_DIALOGUE === '1' && process.env.DND_OFFLINE !== '1';
+const narrator = createCampaignNarrator({ storage, pilot, npcDialogue,
+  runMutation: fn => runtime.run(fn), onChange: broadcastCampaign });
 rooms.bindRegistry(pid => players.get(pid)?.name || pid, pid => !!players.get(pid)?.online,
   broadcastRoom, uniqueIpCount, pid => players.get(pid) || null, pid => players.get(pid)?.account || null);
 runtime.restore();
@@ -256,7 +259,13 @@ function recordCampaignMilestones(player, msg, result, before) {
   if (after.game) runtime.emit(() => {
     const trigger = { campaignId: after.id, version: after.version, episodeIndex: after.game.episodeIndex };
     narrator.invalidate(after.id, trigger);
-    if (narrationKind) narrator.schedule({ ...trigger, kind: narrationKind }).catch(error => {
+    // Only a newly committed public NPC exchange can schedule a selection.
+    // Opening or reconnecting to an existing journal never dispatches work.
+    const choice = npcDialogue && msg.t === 'campaign:act' && msg.action?.type === 'interact' && trigger.episodeIndex === 0 &&
+      after.game.chronicle.findLast(entry => entry.id > before.game.logSequence && entry.key === 'story.choice' && entry.reply && !entry.privateTo);
+    if (!choice && !narrationKind) return;
+    const milestone = choice ? { kind: 'npc-dialogue', eventId: choice.id } : { kind: narrationKind };
+    narrator.schedule({ ...trigger, ...milestone }).catch(error => {
       if (!runtime.failed) console.error('[narration] Using authored fallback:', error.code || error.message);
     });
   });
@@ -274,19 +283,27 @@ function recordOnlineCampaignSession(account, campaignId) {
   }
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
+  '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2' };
 const campaignStaticFiles = new Set(['/campaign.html', '/rules.html', '/offline.html', '/manifest.webmanifest', '/sw.js',
   '/css/campaign.css', '/js/net.mjs', '/js/identity-storage.mjs', '/js/campaign-art.mjs', '/js/campaign-tabletop.mjs',
   '/vendor/three/three.module.js', '/vendor/three/three.core.js',
   '/vendor/three/addons/renderers/SVGRenderer.js', '/vendor/three/addons/renderers/Projector.js',
+  '/vendor/three/addons/loaders/GLTFLoader.js', '/vendor/three/addons/utils/SkeletonUtils.js',
+  '/vendor/three/addons/utils/BufferGeometryUtils.js', '/shared/reedwake.mjs',
   '/shared/campaign-contract.mjs', '/shared/campaign-messages.mjs', '/shared/campaign-content.mjs']);
 const campaignStaticPath = path => campaignStaticFiles.has(path) || path.startsWith('/js/campaign/') || path.startsWith('/assets/campaign/');
 const artLabStaticPath = path => path === '/art-lab.html' || path === '/css/art-lab.css' || path.startsWith('/js/art-lab/');
 const server = createServer(async (req, res) => {
   try {
-    if (new URL(req.url, 'http://local').pathname === '/api/art-lab') {
-      if (!artLab) { sendJson(res, 404, { ok: false, code: 'NOT_FOUND', error: 'Not Found' }); return; }
-      await artLab.handleHttp(req, res); return;
+    const endpoint = new URL(req.url, 'http://local').pathname;
+    if (endpoint === '/api/campaign-features' && req.method === 'GET') {
+      sendJson(res, 200, { solo: !!solo }); return;
+    }
+    if (endpoint === '/api/art-lab' || endpoint === '/api/solo') {
+      const session = endpoint === '/api/solo' ? solo : artLab;
+      if (!session) { sendJson(res, 404, { ok: false, code: 'NOT_FOUND', error: 'Not Found' }); return; }
+      await session.handleHttp(req, res); return;
     }
     if (req.url.startsWith('/api/pilot/')) {
       if (runtime.failed) { sendJson(res, 503, { code: 'STORAGE_UNAVAILABLE', error: 'Storage is unavailable.' }); return; }

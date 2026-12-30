@@ -1,8 +1,11 @@
 import { Net } from '../net.mjs';
 import { archiveLegacyStorage, setStorageIdentity, accountStorageKey } from '../identity-storage.mjs';
 import { translate, localized, normalizeLocale } from './i18n.mjs';
-import { el, glyph, button, field } from './ui.mjs';
-import { scene, portrait, tacticalMap } from './canvas.mjs';
+import { el, glyph, lanternSeal, button, iconButton, field } from './ui.mjs';
+import { scene, portrait } from './canvas.mjs';
+import { createSoloClient } from './solo.mjs';
+import { createViewport } from './viewport.mjs';
+import { soundtrack } from './audio.mjs';
 import { campaignActionPayload } from '../../shared/campaign-contract.mjs';
 import { renderCampaignEvent, campaignRuleError, RULE_LABELS } from '../../shared/campaign-messages.mjs';
 
@@ -16,12 +19,20 @@ const SUMMARY = content.CAMPAIGN_SUMMARY || { title: { en: 'The Lantern Road', '
 
 export function mountCampaignApp(root, net = new Net()) {
   const storedLocale = (() => { try { return localStorage.getItem('lantern-road:locale'); } catch { return null; } })();
-  const state = { visualStyle: 'pixel', locale: normalizeLocale(storedLocale || navigator.language), account: null, screen: 'home', view: null,
-    library: [], action: 'move', moreActions: false, targetPanel: false, spellId: '', featureId: '', featureMode: '', slotLevel: '', skill: 'perception', condition: 'blinded', damageType: 'radiant', useMagicInitiate: false, useInspiration: false, tacticalMind: false, freeMove: false, thrown: false, extraLightAttack: false, manualAllocation: false, allocation: {}, targetIds: [], weaponId: '', targetId: '', tile: null, pending: false, connected: false, error: '', errorCode: '', pilot: null, zoom: 48, mapScroll: null };
-  const checkoutRequests = new Map();
+  const state = { visualStyle: 'diorama', soloAvailable: false, previewPending: false, locale: normalizeLocale(storedLocale || navigator.language), account: null, screen: 'home', view: null,
+    library: [], action: 'move', moreActions: false, targetPanel: false, spellId: '', featureId: '', featureMode: '', slotLevel: '', skill: 'perception', condition: 'blinded', damageType: 'radiant', useMagicInitiate: false, useInspiration: false, tacticalMind: false, freeMove: false, thrown: false, extraLightAttack: false, manualAllocation: false, allocation: {}, targetIds: [], weaponId: '', targetId: '', tile: null, pending: false, connected: false, error: '', errorCode: '', pilot: null, zoom: 72, mapScroll: null, overview: false };
+  const checkoutRequests = new Map(), solo = createSoloClient();
+  const isSolo = () => !!state.view?.solo;
+  const hud = el('div', 'ui-layer');
+  let replyId, replyTimer, renderFallback = false, lastEvent = null, eventTimer, reconnecting = false;
   let disposers = [], dialog = null, pendingIntent = null, previousScene = '', destroyed = false, lastNotice = '', lastNoticeAt = 0;
   const t = (key, args) => translate(state.locale, key, args);
   const local = value => localized(value, state.locale);
+  const world = createViewport({ state, t, onTile: tileAction, onFallback() {
+    if (destroyed || state.visualStyle !== 'diorama') return;
+    renderFallback = true; state.visualStyle = 'tabletop'; render(); notice(t('fallback'), true);
+  } });
+  root.replaceChildren(world.node, hud);
   const campaign = () => state.view?.campaign;
   const game = () => state.view?.game;
   const ownMember = () => campaign()?.members?.find(member => member.id === state.view?.me?.id);
@@ -50,11 +61,52 @@ export function mountCampaignApp(root, net = new Net()) {
   function campaignCommand(type, payload = {}) {
     return send('campaign:' + type, { campaignId: campaign()?.id, ...payload });
   }
+  function clearAction() {
+    state.targetId = ''; state.targetIds = []; state.tile = null; state.moreActions = false; state.targetPanel = false;
+  }
+  function resetActions() {
+    clearAction();
+    Object.assign(state, { action: 'move', spellId: '', featureId: '', featureMode: '', slotLevel: '', weaponId: '',
+      useInspiration: false, useMagicInitiate: false, tacticalMind: false, freeMove: false, thrown: false,
+      extraLightAttack: false, allocation: {}, manualAllocation: false });
+  }
+  async function preview(op, payload = {}) {
+    if (destroyed || solo.busy || !state.soloAvailable || (op !== 'create' && !isSolo())) return;
+    state.previewPending = true;
+    if (op === 'create') render(); else updateStatus();
+    const result = await solo.run(op, { ...payload, uiLocale: state.locale });
+    if (destroyed || !result) return;
+    state.previewPending = false;
+    if (result.ok) {
+      if (op === 'create' || op === 'reset') {
+        world.reset(); resetActions(); clearFeedback(); closeDialog();
+      }
+      if (op === 'refresh') { reconnecting = true; resetActions(); closeDialog(); }
+      if (op === 'act') { clearAction(); state.action = 'move'; }
+      receiveCampaign(result.view);
+    } else if (result.code === 'SESSION_NOT_FOUND') {
+      showHome(); notice(t('soloExpired'), true);
+    } else {
+      if (result.view) receiveCampaign(result.view);
+      state.errorCode = result.code;
+      state.error = result.code === 'SOLO_OFFLINE' ? t('soloOffline') : local(result.message) || campaignRuleError(result.code, state.locale);
+      render();
+      if (!isSolo() || ['camp','defeat'].includes(game()?.phase)) notice(state.error, true);
+    }
+  }
+  function restartPreview() {
+    confirmDialog(t('soloReset'), t('soloResetCopy'), () => preview('reset'));
+  }
   function act(action) {
-    if (!campaign()) return;
+    if (!campaign() || state.previewPending) return;
     try {
+      const payload = campaignActionPayload(campaign().id, action);
+      if (isSolo()) {
+        if (state.errorCode === 'SOLO_OFFLINE') return notice(t('soloOffline'), true);
+        return preview('act', { action: payload.action, memberId: state.view.me.id });
+      }
       state.error = ''; state.errorCode = '';
-      if (send('campaign:act', campaignActionPayload(campaign().id, action))) { state.targetId = ''; state.targetIds = []; state.tile = null; state.moreActions = false; state.targetPanel = false; }
+      if (send('campaign:act', payload)) { clearAction(); state.action = 'move'; }
     } catch { notice(t('failed'), true); }
   }
   function requireAccount(intent) {
@@ -62,31 +114,75 @@ export function mountCampaignApp(root, net = new Net()) {
     else { pendingIntent = intent; authDialog(); }
   }
   function presentationKey() { return accountStorageKey('lantern-road:presentation', net.server, state.account) || 'lantern-road:presentation:guest'; }
-  function loadPresentation() { try { state.visualStyle = localStorage.getItem(presentationKey()) === 'tabletop' ? 'tabletop' : 'pixel'; } catch { state.visualStyle = 'pixel'; } }
+  function loadPresentation() {
+    let preference;
+    try { preference = localStorage.getItem(presentationKey()); } catch {}
+    state.visualStyle = ['tabletop', 'pixel'].includes(preference) ? preference : renderFallback ? 'tabletop' : 'diorama';
+  }
   function changePresentation(value) {
-    state.visualStyle = value === 'tabletop' ? 'tabletop' : 'pixel';
+    if (!['diorama', 'pixel', 'tabletop'].includes(value)) return;
+    renderFallback = false; state.visualStyle = value;
     try { localStorage.setItem(presentationKey(), state.visualStyle); } catch {}
     render();
   }
   function presentationControl() {
-    return field(t('visualStyle'), { name: 'visual-style', value: state.visualStyle, options: [['pixel', t('pixelStyle')], ['tabletop', t('tabletopStyle')]], hint: t('visualStyleHint'), onChange: changePresentation }).wrap;
+    const settings = el('div', 'presentation-settings');
+    settings.appendChild(field(t('visualStyle'), { name: 'visual-style', value: state.visualStyle, options: [
+      ['diorama', t('dioramaStyle')], ['pixel', t('pixelStyle')], ['tabletop', t('tabletopStyle')],
+    ], hint: t('visualStyleHint'), onChange: changePresentation }).wrap);
+    const sound = el('section', 'sound-settings');
+    const header = el('div', 'section-heading');
+    header.append(el('h3', '', t('sound')), soundButton(true));
+    sound.appendChild(header);
+    for (const key of ['music', 'effects']) {
+      const volume = field(t(key), { name: key + '-volume', type: 'range', min: 0, max: 100 });
+      volume.input.value = Math.round(soundtrack.preferences()[key] * 100);
+      const value = el('span', 'volume-value', volume.input.value + '%');
+      volume.wrap.firstChild.append(value);
+      volume.input.addEventListener('input', () => {
+        value.textContent = volume.input.value + '%';
+        soundtrack.set({ [key]: Number(volume.input.value) / 100 });
+      });
+      sound.appendChild(volume.wrap);
+    }
+    settings.appendChild(sound);
+    return settings;
+  }
+  function soundButton(full = false) {
+    const muted = soundtrack.preferences().muted;
+    const control = (full ? button : iconButton)(t(muted ? 'unmute' : 'mute'), () => {
+      soundtrack.set({ muted: !soundtrack.preferences().muted });
+      const replacement = soundButton(full);
+      control.replaceWith(replacement); replacement.focus({ preventScroll: true });
+      for (const other of hud.querySelectorAll('[data-focus="toggle-sound"]')) {
+        if (other !== replacement) other.replaceWith(soundButton());
+      }
+    }, { key: full ? 'sound-setting' : 'toggle-sound', className: 'sound-toggle', icon: muted ? 'silent' : 'speaker' });
+    control.setAttribute('aria-pressed', String(!muted));
+    return control;
   }
   function presentationDialog() { openDialog(t('presentationTitle')).appendChild(presentationControl()); }
   function changeLocale(value) {
     state.locale = normalizeLocale(value);
     try { localStorage.setItem('lantern-road:locale', state.locale); } catch {}
     document.documentElement.lang = state.locale;
-    if (campaign()) campaignCommand('language', { uiLocale: state.locale });
+    if (campaign() && !isSolo()) campaignCommand('language', { uiLocale: state.locale });
     render();
   }
   function updateStatus() {
-    const status = root.querySelector('[data-connection]');
+    const pending = isSolo() ? state.previewPending : state.pending;
+    const dock = hud.querySelector('.action-dock');
+    if (dock) dock.setAttribute('aria-busy', String(pending));
+    const status = hud.querySelector('[data-connection]');
     if (!status) return;
-    status.replaceChildren(el('span', 'status-dot' + (!state.connected || state.pending ? ' waiting' : '')), el('span', '', t(!state.connected ? 'reconnecting' : state.pending ? 'saving' : 'saved')));
+    const key = isSolo() ? 'solo' : !state.connected ? 'reconnecting' : pending ? 'saving' : campaign() ? 'saved' : 'connected';
+    if (status.dataset.connection === key) return;
+    status.dataset.connection = key;
+    status.replaceChildren(el('span', 'status-dot' + (key === 'reconnecting' || pending ? ' waiting' : '')), el('span', '', t(key)));
   }
   function closeDialog() { const closing = dialog; dialog = null; closing?.close(); closing?.remove(); }
   function openDialog(title, copy) {
-    const opener = document.activeElement, openerKey = opener?.dataset?.focus;
+    const opener = document.activeElement, openerKey = dialog?.dataset?.opener || opener?.dataset?.focus;
     closeDialog();
     dialog = el('dialog', 'campaign-dialog');
     const head = el('div', 'dialog-heading');
@@ -96,10 +192,12 @@ export function mountCampaignApp(root, net = new Net()) {
     head.append(heading, close); dialog.appendChild(head); dialog.setAttribute('aria-labelledby', heading.id);
     if (copy) dialog.appendChild(el('p', 'dialog-copy', copy));
     const opened = dialog;
+    if (openerKey) opened.dataset.opener = openerKey;
     opened.addEventListener('close', () => {
       opened.remove(); if (dialog === opened) dialog = null;
       requestAnimationFrame(() => {
         if (dialog || destroyed) return;
+        if (!state.account && opened.querySelector('[data-auth-error]')) pendingIntent = null;
         const target = opener?.isConnected ? opener : openerKey ? [...root.querySelectorAll('[data-focus]')].find(node => node.dataset.focus === openerKey) : null;
         target?.focus({ preventScroll: true });
       });
@@ -148,35 +246,58 @@ export function mountCampaignApp(root, net = new Net()) {
     try { await navigator.clipboard.writeText(url.href); notice(t('copied')); }
     catch { const box = openDialog(t('copyInvite'), t('inviteFallback')); const input = field(t('inviteLabel'), { value: url.href, name: 'invite-copy' }); input.input.readOnly = true; box.append(input.wrap); input.input.select(); }
   }
-  function showLibrary() { state.screen = 'library'; state.view = null; requireAccount(() => send('campaign:list')); render(); }
-  function showHome() { state.screen = 'home'; state.view = null; if (state.account) send('campaign:list'); render(); }
-  function showGuide() { state.screen = 'guide'; render(); }
-
+  function leaveSession() {
+    solo.clear(); closeDialog(); clearFeedback(); resetActions(); world.reset();
+    state.previewPending = false; state.view = null; state.error = ''; state.errorCode = '';
+  }
+  function showLibrary() {
+    requireAccount(() => { leaveSession(); state.screen = 'library'; send('campaign:list'); render(); });
+  }
+  function showHome() {
+    leaveSession(); state.screen = 'home'; if (state.account) send('campaign:list'); render();
+  }
+  function showGuide() { leaveSession(); state.screen = 'guide'; render(); }
+  function hostAdventure() {
+    if (isSolo()) showHome();
+    requireAccount(() => send('campaign:create', { uiLocale: state.locale, narrationLocale: state.locale }));
+  }
+  function languageMenu() {
+    const { input } = field(t('language'), {
+      name: 'ui-language', value: state.locale, options: [['en', 'EN'], ['zh-CN', '中文']], onChange: changeLocale,
+    });
+    input.className = 'locale-select'; input.setAttribute('aria-label', t('language')); input.title = t('language');
+    return input;
+  }
+  function connectionStatus() {
+    const status = el('div', 'connection-status');
+    status.dataset.connection = ''; status.setAttribute('role', 'status');
+    return status;
+  }
   function renderHeader() {
     const header = el('header', 'site-header');
-    const brand = el('button', 'brand'); brand.type = 'button'; brand.addEventListener('click', showHome);
-    const mark = el('span', 'brand-mark'); mark.appendChild(glyph('lantern'));
-    const words = el('span'); words.append(el('span', 'brand-name', t('brand')), el('div', 'brand-subtitle', t('subtitle'))); brand.append(mark, words);
     const nav = el('nav', 'header-nav'); nav.setAttribute('aria-label', t('navAdventure'));
-    for (const [screen, label, fn] of [['home', 'navAdventure', showHome], ['library', 'navLibrary', showLibrary], ['guide', 'navGuide', showGuide]]) {
-      const link = button(t(label), fn, { className: 'nav-link' + (state.screen === screen ? ' active' : ''), key: 'nav-' + screen });
-      if (state.screen === screen) link.setAttribute('aria-current', 'page'); nav.appendChild(link);
+    if (state.screen !== 'home') nav.appendChild(button(t('navAdventure'), showHome, { className: 'nav-link', icon: 'lantern', key: 'nav-home' }));
+    if (!isSolo()) {
+      for (const [screen, label, icon, fn] of [['library', 'navLibrary', 'tome', showLibrary], ['guide', 'navGuide', 'dice', showGuide]]) {
+        const link = button(t(label), fn, { className: 'nav-link', key: 'nav-' + screen, icon });
+        link.title = t(label);
+        if (state.screen === screen) link.setAttribute('aria-current', 'page'); nav.appendChild(link);
+      }
     }
-    const tools = el('div', 'header-tools');
-    if (state.screen === 'campaign' && game() && !['camp','ended','defeat'].includes(game().phase)) tools.appendChild(button(t('menu'), adventureMenu, { className: 'ghost small play-menu', icon: 'book', key: 'play-menu' }));
-    const status = el('div', 'connection-status'); status.dataset.connection = ''; tools.appendChild(status);
-    const language = field(t('language'), { name: 'ui-language', value: state.locale, options: localeOptions, onChange: changeLocale });
-    language.input.className = 'locale-select'; language.input.setAttribute('aria-label', t('language')); tools.appendChild(language.input);
-    if (state.account) { tools.append(el('span', 'account-name', state.account), button(t('signOut'), () => net.logout(), { className: 'ghost small', key: 'sign-out' })); }
-    else tools.appendChild(button(t('signIn'), () => authDialog(), { className: 'ghost small', key: 'sign-in' }));
-    header.append(brand, nav, tools); return header;
+    const controls = el('div', 'header-tools');
+    controls.append(connectionStatus(), soundButton(), languageMenu(),
+      iconButton(t('presentationTitle'), presentationDialog, { icon: 'gear', key: 'presentation-settings' }));
+    if (!isSolo() && state.account) {
+      controls.append(el('span', 'account-name', state.account), button(t('signOut'), () => net.logout(), { className: 'account-button', key: 'sign-out' }));
+    } else if (!isSolo()) controls.appendChild(button(t('signIn'), () => authDialog(), { className: 'account-button', key: 'sign-in' }));
+    header.append(nav, controls);
+    return header;
   }
   function renderFooter() {
     const footer = el('footer', 'site-footer');
-    footer.append(el('span', '', t('originalContent')), el('span', '', t('privacy')));
-    const rules = el('a', '', t('rulesLink')); rules.href = '/rules.html'; footer.appendChild(rules);
-    footer.appendChild(button(t('presentationTitle'), presentationDialog, { className: 'footer-link', key: 'presentation-settings' }));
-    footer.appendChild(button(t('privacySettings'), () => requireAccount(consentDialog), { className: 'footer-link', key: 'privacy-settings' }));
+    const rules = el('a', '', t('rulesLink')); rules.href = '/rules.html';
+    footer.append(el('span', '', t('originalContent')), rules);
+    if (!isSolo()) footer.appendChild(button(t('privacySettings'), () => requireAccount(consentDialog), { className: 'footer-link', key: 'privacy-settings' }));
     return footer;
   }
   async function refreshPilot() {
@@ -241,14 +362,24 @@ export function mountCampaignApp(root, net = new Net()) {
     parent.appendChild(grid);
   }
   function homePage() {
-    const main = el('main', 'page'); main.id = 'main';
-    const hero = el('section', 'home-hero');
-    const copy = el('div', 'hero-copy'); copy.append(el('div', 'eyebrow', t('eyebrow')), el('h1', '', t('heroTitle')), el('p', '', t('heroCopy')));
-    const actions = el('div', 'button-row'); actions.append(button(t('host'), () => requireAccount(() => send('campaign:create', { uiLocale: state.locale, narrationLocale: state.locale })), { className: 'primary', icon: 'lantern', key: 'create-campaign' }), button(t('join'), () => joinDialog(), { className: 'ghost', icon: 'users', key: 'join-campaign' }));
-    const meta = el('div', 'hero-meta'); meta.append(withIcon('users', t('partySize')), withIcon('rest', t('playTime')), withIcon('check', t('free'))); copy.append(actions, meta);
-    const art = el('div', 'hero-scene'); if (state.visualStyle === 'tabletop') appendScene(art, { variant: 'chapter', episode: 'crossing-light', width: 640, height: 480 }); else { const keyArt = el('img', 'hero-key-art'); keyArt.src = '/assets/campaign/lantern-road-key-art.png'; keyArt.alt = ''; art.appendChild(keyArt); } art.appendChild(el('span', 'scene-label', t('subtitle'))); hero.append(copy, art); main.appendChild(hero);
-    if (state.account && state.library.length) { const campfires = el('section', 'campfires'); const heading = el('div', 'section-heading'); heading.append(el('h2', '', t('resumeTitle')), button(t('navLibrary'), showLibrary, { className: 'ghost small', icon: 'book' })); campfires.appendChild(heading); campaignCards(campfires); main.appendChild(campfires); }
-    const intro = el('section', 'journey-intro'); const heading = el('div'); heading.append(el('div', 'eyebrow', t('campaignTag')), el('h2', '', t('storyTitle'))); intro.append(heading, el('p', '', t('storyCopy'))); main.appendChild(intro); addSummaryCards(main);
+    const main = el('main', 'title-page scene-page'); main.id = 'main';
+    const crest = el('div', 'title-crest');
+    const title = el('h1', 'game-title');
+    title.append(el('span', 'title-first', t('heroFirst')), document.createTextNode(state.locale === 'en' ? ' ' : ''), el('span', 'title-second', t('heroSecond')));
+    crest.append(lanternSeal(), title, el('p', 'tagline', t('tagline')));
+    const menu = el('div', 'title-menu');
+    const latest = state.account && state.library.find(item => item.status === 'active' || item.status === 'lobby');
+    if (latest) menu.appendChild(button(t('continueLast') + ' · ' + local(latest.episode?.title || latest.title || SUMMARY.title), () => send('campaign:open', { campaignId: latest.id }), { key: 'open-' + latest.id, icon: 'pennant', className: 'title-resume' }));
+    if (state.soloAvailable) {
+      const trySolo = button(t(state.previewPending ? 'gathering' : 'trySolo'), () => preview('create'), { key: 'try-solo', icon: 'star', className: 'menu-command primary', disabled: state.previewPending });
+      const note = el('p', 'menu-hint', t('soloNote')); note.id = 'solo-note'; trySolo.setAttribute('aria-describedby', note.id);
+      menu.append(trySolo, note);
+    }
+    const host = button(t('host'), hostAdventure, { className: 'menu-command' + (state.soloAvailable ? '' : ' primary'), icon: 'rest', key: 'create-campaign', disabled: state.previewPending });
+    const join = button(t('join'), () => joinDialog(), { className: 'menu-command', icon: 'users', key: 'join-campaign', disabled: state.previewPending });
+    const note = el('p', 'menu-hint', t('savedNote')); note.id = 'saved-note';
+    host.setAttribute('aria-describedby', note.id); join.setAttribute('aria-describedby', note.id);
+    menu.append(host, join, note); main.append(crest, menu);
     return main;
   }
   function libraryPage() {
@@ -256,9 +387,18 @@ export function mountCampaignApp(root, net = new Net()) {
     main.append(el('div', 'eyebrow', t('navLibrary')), el('h1', '', t('chronicleTitle')), el('p', '', t('chronicleCopy'))); campaignCards(main); return main;
   }
   function guidePage() {
-    const main = el('main', 'page guide-page'); main.id = 'main'; main.append(el('div', 'eyebrow', t('navGuide')), el('h1', '', t('guideTitle')), el('p', '', t('guideIntro')));
-    const grid = el('div', 'guide-grid'); for (let i = 1; i <= 4; i++) { const card = el('section', 'guide-card'); card.append(el('div', 'guide-number', '0' + i), el('h2', '', t('guide' + i + 'Title')), el('p', '', t('guide' + i + 'Copy'))); grid.appendChild(card); }
-    main.append(grid, el('p', 'muted small', t('supportedRules'))); return main;
+    const main = el('main', 'page guide-page'); main.id = 'main';
+    main.append(el('div', 'eyebrow', t('navGuide')), el('h1', '', t('guideTitle')), el('p', '', t('guideIntro')));
+    const grid = el('div', 'guide-grid');
+    for (let i = 1; i <= 4; i++) {
+      const card = el('section', 'guide-card');
+      card.append(el('div', 'guide-number', '0' + i), el('h2', '', t('guide' + i + 'Title')), el('p', '', t('guide' + i + 'Copy')));
+      if (i === 1 && state.soloAvailable) card.appendChild(el('p', '', t('soloGuide')));
+      if (i === 2) card.appendChild(el('p', '', t('cameraHelp')));
+      grid.appendChild(card);
+    }
+    main.append(grid, el('h2', '', t('storyTitle')), el('p', '', t('storyCopy')));
+    addSummaryCards(main); main.appendChild(el('p', 'muted small', t('supportedRules'))); return main;
   }
   function renderParty({ canKick = false, showConfirmed = false } = {}) {
     const list = el('div', 'party-list');
@@ -273,30 +413,47 @@ export function mountCampaignApp(root, net = new Net()) {
     return list;
   }
   function campPage() {
-    const main = el('main', 'page'); main.id = 'main';
-    const banner = el('section', 'camp-banner'); const copy = el('div'); copy.append(el('div', 'eyebrow', t('campEyebrow')), el('h1', '', t('campTitle')), el('p', '', t('campCopy'))); const art = el('div', 'camp-mini-scene'); appendScene(art, { width: 480, height: 260 }); banner.append(copy, art); main.appendChild(banner);
-    const layout = el('div', 'camp-layout'); const chooser = el('section'); chooser.append(el('h2', '', t('chooseTitle')), el('p', 'muted small', t('chooseCopy')));
+    const main = el('main', 'camp-page scene-page'); main.id = 'main';
+    const chooser = el('section', 'scene-panel camp-chooser');
+    chooser.append(el('div', 'eyebrow', t('campEyebrow')), el('h1', '', t('chooseTitle')));
+    const current = ownMember()?.presetId;
     const cards = el('div', 'class-grid');
     for (const preset of ['fighter', 'rogue', 'cleric']) {
-      const selected = ownMember()?.presetId === preset;
-      const card = el('button', 'class-card' + (selected ? ' selected' : '')); card.type = 'button'; card.dataset.focus = 'preset-' + preset; card.setAttribute('aria-pressed', String(selected));
-      const image = el('div', 'class-art'); image.append(el('span', 'badge dim', t('level', { level: 1 })), playerPortrait(preset, 128));
-      const body = el('div', 'class-card-body'); body.append(el('div', 'class-tag', t(preset + 'Tag')), el('h3', '', t(preset)), el('p', '', t(preset + 'Copy')));
-      const action = el('div', 'class-card-action'); action.append(el('span', '', t(selected ? 'selected' : 'select', { class: t(preset) })), glyph(selected ? 'check' : 'arrow'));
-      card.append(image, body, action); card.addEventListener('click', () => campaignCommand('preset', { presetId: preset })); cards.appendChild(card);
+      const selected = current === preset;
+      const card = el('button', 'class-card' + (selected ? ' selected' : ''));
+      card.type = 'button'; card.dataset.focus = 'preset-' + preset; card.setAttribute('aria-pressed', String(selected));
+      card.setAttribute('aria-label', t('select', { class: t(preset) }));
+      const image = el('span', 'class-art'); image.appendChild(playerPortrait(preset, 160));
+      card.append(image, el('span', 'class-name', t(preset)));
+      if (selected) card.appendChild(glyph('check'));
+      card.addEventListener('click', () => campaignCommand('preset', { presetId: preset }));
+      cards.appendChild(card);
     }
-    chooser.appendChild(cards);
-    const controls = el('div', 'camp-controls'); const members = campaign().members || []; const allReady = members.length >= 2 && members.every(member => member.presetId && member.ready);
-    controls.appendChild(el('p', '', t(members.length < 2 ? 'needParty' : !allReady ? 'waitingReady' : 'waitingHost')));
-    const buttons = el('div', 'button-row'); buttons.appendChild(button(t(ownMember()?.ready ? 'unready' : 'makeReady'), () => campaignCommand('ready', { ready: !ownMember()?.ready }), { className: ownMember()?.ready ? 'ghost' : 'primary', icon: 'check', disabled: !ownMember()?.presetId, key: 'ready' }));
-    if (isHost()) buttons.appendChild(button(t('start'), () => campaignCommand('start'), { className: 'primary', icon: 'arrow', disabled: !allReady, key: 'start-campaign' })); controls.appendChild(buttons); chooser.appendChild(controls);
-    const sidebar = el('aside', 'camp-sidebar'); const panels = el('div', 'stack');
-    const invitation = el('section', 'panel invite-panel'); invitation.append(el('div', 'eyebrow', t('campCode')), el('div', 'invite-code', campaign().code), button(t('copyInvite'), copyInvite, { className: 'wide', icon: 'users', key: 'copy-invite' }));
-    const company = el('section', 'panel'); company.append(el('h3', '', t('party')), renderParty({ canKick: isHost() }));
-    const language = field(t('narrationLanguage'), { name: 'narration-language', value: campaign().narrationLocale || 'en', options: localeOptions, hint: t('narrationHint'), onChange: value => campaignCommand('language', { narrationLocale: value }) }); language.input.disabled = !isHost(); company.appendChild(language.wrap);
-    company.appendChild(button(t('leave'), () => confirmDialog(t('leaveTitle'), t('leaveCopy'), () => campaignCommand('leave')), { className: 'ghost wide small', key: 'leave-campaign' })); panels.append(invitation, company); sidebar.appendChild(panels); layout.append(chooser, sidebar); main.appendChild(layout); return main;
+    const role = el('div', 'class-notes'); role.setAttribute('aria-live', 'polite');
+    if (current) role.append(el('strong', '', t(current + 'Gear') + '  ·  ' + t('classLevel')), el('p', '', t(current + 'Copy')));
+    else role.appendChild(el('p', '', t('classPrompt')));
+    const invitation = el('div', 'invite-panel');
+    const inviteCode = el('div'); inviteCode.append(el('div', 'eyebrow', t('campCode')), el('div', 'invite-code', campaign().code));
+    invitation.append(inviteCode, button(t('copyInvite'), copyInvite, { icon: 'users', key: 'copy-invite' }));
+    const members = campaign().members || [];
+    const allReady = members.length >= 2 && members.every(member => member.presetId && member.ready);
+    const controls = el('div', 'camp-controls');
+    const buttons = el('div', 'button-row');
+    buttons.appendChild(button(t(ownMember()?.ready ? 'unready' : 'makeReady'), () => campaignCommand('ready', { ready: !ownMember()?.ready }), {
+      className: ownMember()?.ready ? 'ghost' : 'primary', icon: 'check', disabled: !current, key: 'ready',
+    }));
+    if (isHost()) buttons.appendChild(button(t('start'), () => campaignCommand('start'), { className: 'primary', icon: 'arrow', disabled: !allReady, key: 'start-campaign' }));
+    controls.append(buttons, el('p', '', t(members.length < 2 ? 'needParty' : !allReady ? 'waitingReady' : isHost() ? 'readyBegin' : 'waitingHost')));
+    const roster = el('div', 'camp-company');
+    roster.append(el('h2', '', t('partyCount', { count: members.length })), renderParty({ canKick: isHost() }));
+    const language = field(t('narrationLanguage'), { name: 'narration-language', value: campaign().narrationLocale || 'en', options: localeOptions, hint: t('narrationHint'), onChange: value => campaignCommand('language', { narrationLocale: value }) });
+    language.input.disabled = !isHost();
+    const leave = button(t('leave'), () => confirmDialog(t('leaveTitle'), t('leaveCopy'), () => campaignCommand('leave')), { className: 'ghost wide', key: 'leave-campaign' });
+    const settings = el('details', 'camp-settings');
+    settings.append(el('summary', '', t('partySetup')), language.wrap, leave);
+    chooser.append(cards, role, invitation, controls, roster, settings); main.appendChild(chooser);
+    return main;
   }
-
   function actorCard(actor) {
     const member = campaign()?.members?.find(member => member.id === actor.memberId);
     const card = el('article', 'actor-card' + (game()?.turn?.actorId === actor.id ? ' current' : ''));
@@ -340,7 +497,7 @@ export function mountCampaignApp(root, net = new Net()) {
   function journal({ full = false } = {}) {
     const panel = el('section', full ? 'chronicle-paper' : 'journal-panel');
     if (!full) { const head = el('div', 'journal-header'); head.append(glyph('book'), el('h2', '', t('journal'))); panel.appendChild(head); }
-    const entries = el('div', full ? 'chronicle-entries' : 'journal-entries'); entries.tabIndex = 0; entries.setAttribute('aria-label', t('journal'));
+    const entries = el('div', full ? 'chronicle-entries' : 'journal-entries'); entries.tabIndex = 0; entries.setAttribute('role', 'region'); entries.setAttribute('aria-label', t('journal'));
     const logs = game()?.chronicle || [];
     if (!logs.length) entries.appendChild(el('p', 'muted small', t('noEvents')));
     for (const entry of full ? logs : logs.slice(-12).reverse()) { const text = logText(entry); if (text) entries.appendChild(el('p', 'journal-entry' + (entry.important ? ' important' : ''), text)); }
@@ -403,21 +560,60 @@ export function mountCampaignApp(root, net = new Net()) {
     act(action);
   }
   function tileAction(point) {
+    if (state.previewPending || !game()) return;
     state.tile = point;
-    if (game()?.reaction?.type === 'free-movement' && game().reaction.memberId === state.view.me.id) return act({ type: 'move', x: point.x, y: point.y, freeMove: true });
-    if (state.action === 'move') return act({ type: 'move', x: point.x, y: point.y, ...(state.freeMove && game()?.me?.turn?.freeMoveFeet > 0 ? { freeMove: true } : {}) });
+    if (game().reaction?.type === 'free-movement' && game().reaction.memberId === state.view.me.id) return act({ type: 'move', x: point.x, y: point.y, freeMove: true });
+    if (game().reaction) return;
+    if (state.action === 'move') {
+      const me = ownActor();
+      const landmark = targetsFor('interact').find(target => target.position?.x === point.x && target.position?.y === point.y);
+      if (landmark && me?.position.x === point.x && me.position.y === point.y) return interactionDialog(landmark);
+      return act({ type: 'move', x: point.x, y: point.y, ...(state.freeMove && game()?.me?.turn?.freeMoveFeet > 0 ? { freeMove: true } : {}) });
+    }
     const target = targetsFor().find(target => target.position?.x === point.x && target.position?.y === point.y);
     if (target) selectedAction(target);
     else notice(t('chooseTarget'));
   }
+  function adjacent(target) {
+    const from = ownActor()?.position, to = target?.position;
+    return from && to && Math.max(Math.abs(from.x - to.x), Math.abs(from.y - to.y)) <= 1;
+  }
+  function showTarget(target) {
+    if (!target?.position) return;
+    closeDialog(); clearAction();
+    state.tile = target.position; state.targetId = target.id; state.action = 'move';
+    render(); world.center(target.position);
+    world.map.canvas.focus({ preventScroll: true });
+  }
+  function npcPortrait(id) {
+    const preset = { 'p0-cook': 'tavi', 'p0-keeper': 'oru' }[id];
+    if (!preset || state.visualStyle !== 'diorama') return null;
+    const avatar = el('span', 'speaker-portrait');
+    avatar.appendChild(playerPortrait(preset, 140)); return avatar;
+  }
   function interactionDialog(target) {
+    if (!adjacent(target)) {
+      const box = openDialog(targetLabel(target), t('adjacentHint'));
+      box.appendChild(button(t('locate'), () => showTarget(target), { className: 'wide primary', icon: 'center', key: 'find-target' }));
+      return;
+    }
     const choices = target.choices || [];
     if (!choices.length) return act({ type: 'interact', targetId: target.id });
-    const box = openDialog(targetLabel(target) || t('dialogueTitle'), local(target.dialogue || target.description || target.greeting || target.text));
+    const box = openDialog(targetLabel(target) || t('dialogueTitle'));
+    const conversation = el('div', 'dialogue-speaker'), speaker = npcPortrait(target.id);
+    if (speaker) conversation.appendChild(speaker);
+    const reply = game().chronicle?.findLast(entry => entry.args?.targetId === target.id && entry.reply);
+    conversation.appendChild(el('p', '', local(reply?.reply || target.dialogue || target.description || target.greeting || target.text)));
+    box.appendChild(conversation);
     const list = el('div', 'dialogue-choices');
-    for (const choice of choices) list.appendChild(button(local(choice.text || choice.label || choice.title) || t('chooseDialogue'), () => { closeDialog(); act({ type: 'interact', targetId: target.id, choiceId: choice.id }); }, { icon: 'arrow', disabled: choice.available === false || target.resolved, key: 'choice-' + choice.id }));
+    for (const choice of choices) {
+      const selected = reply?.args?.choiceId === choice.id;
+      list.appendChild(button(local(choice.text || choice.label || choice.title) || t('chooseDialogue'), () => {
+        closeDialog(); act({ type: 'interact', targetId: target.id, choiceId: choice.id });
+      }, { icon: selected ? 'check' : 'arrow', disabled: choice.available === false || target.resolved, key: 'choice-' + choice.id }));
+    }
     box.appendChild(list);
-    if (target.checks?.length) box.appendChild(button(t('tryCheck'), () => checkDialog(target), { className: 'ghost wide', icon: 'search', key: 'open-check' }));
+    if (target.checks?.length) box.appendChild(button(t('tryCheck'), () => checkDialog(target), { className: 'ghost wide', icon: 'search', key: 'open-check', disabled: !target.checks.some(check => check.available) }));
   }
   function checkDialog(target, fast = false) {
     const box = openDialog(targetLabel(target), t('checkCopy')); const checks = (target.checks || []).filter(check => !fast || check.mode === state.featureMode);
@@ -442,23 +638,45 @@ export function mountCampaignApp(root, net = new Net()) {
     const current = game(); const turnActor = current.actors?.find(actor => actor.id === current.turn?.actorId);
     const mine = current.phase !== 'combat' || current.turn?.memberId === state.view.me.id;
     const locked = !!current.reaction || !mine || ownActor()?.dead || ownActor()?.downed;
-    const controls = el('div', 'action-buttons'); controls.tabIndex = 0; controls.setAttribute('aria-label', t('actionPrompt'));
+    const controls = el('div', 'action-buttons'), additional = el('div', 'action-extra');
+    controls.setAttribute('role', 'group'); controls.setAttribute('aria-label', t('actionPrompt'));
     const catalog = current.actionCatalog?.actions || ['dodge', 'disengage', 'dash', 'help', 'search'].map(id => ({ id }));
     const actionIcons = { dodge: 'shield', disengage: 'arrow', dash: 'move', help: 'hand', search: 'search', hide: 'search', stand: 'arrow', potion: 'rest', 'initiative-swap': 'users' };
-    const actions = [{ id: 'move', icon: 'move' }, { id: 'attack', icon: 'sword' }, { id: 'cast', icon: 'spark' }, { id: 'feature', icon: 'lantern' }, ...catalog.map(item => ({ ...item, icon: actionIcons[item.id] || 'hand' })), { id: 'interact', icon: 'users' }, { id: 'rest', icon: 'rest' }, ...(current.phase !== 'combat' ? [{ id: 'wait', icon: 'rest' }] : [])].filter(item => current.phase !== 'camp' || ['cast','potion','rest','wait'].includes(item.id));
+    const actions = [
+      { id: 'move', icon: 'steps' }, { id: 'attack', icon: 'crossed' },
+      ...(abilities().length ? [{ id: 'cast', icon: 'star' }] : []),
+      ...(features().length ? [{ id: 'feature', icon: 'shield' }] : []),
+      { id: 'interact', icon: 'voice' },
+      ...catalog.map(item => ({ ...item, icon: actionIcons[item.id] || 'hand' })),
+      { id: 'rest', icon: 'rest' }, ...(current.phase !== 'combat' ? [{ id: 'wait', icon: 'hourglass' }] : []),
+    ].filter(item => current.phase !== 'camp' || ['cast','potion','rest','wait'].includes(item.id));
     const primary = new Set(['move','attack','cast','feature','interact']);
-    for (const definition of actions.filter(item => current.phase === 'camp' || state.moreActions || primary.has(item.id) || state.action === item.id)) {
+    for (const definition of actions) {
       const { id: type, icon } = definition;
+      const main = current.phase === 'camp' || primary.has(type);
+      if (!main && !state.moreActions) continue;
       const targeted = ['move', 'attack', 'cast', 'feature', 'help', 'interact', 'potion', 'initiative-swap', 'search', 'hide'].includes(type);
       const command = button(local(definition.label) || t(type), () => {
         if (type === 'rest') return restDialog();
         if (type === 'wait') return waitDialog();
         if (!targeted) return act({ type });
-        state.action = type; state.targetPanel = true; state.moreActions = false; state.targetId = ''; state.targetIds = []; render();
+        state.action = type; state.targetPanel = type !== 'move'; state.moreActions = false; state.targetId = ''; state.targetIds = [];
+        if (type === 'move') state.tile = ownActor()?.position || null;
+        if (type === 'interact') state.targetId = nearbyTarget()?.id || '';
+        render();
       }, { className: 'action-button' + (state.action === type ? ' selected' : ''), icon, disabled: (locked && type !== 'initiative-swap' && !(type === 'wait' && current.phase !== 'combat') && !(type === 'move' && current.reaction?.type === 'free-movement' && current.reaction.memberId === state.view.me.id)) || definition.available === false || (type === 'cast' && !abilities().length) || (type === 'feature' && !features().length) || (type === 'rest' && current.phase === 'combat'), key: 'action-' + type });
-      if (targeted) command.setAttribute('aria-pressed', String(state.action === type)); controls.appendChild(command);
+      if (targeted) command.setAttribute('aria-pressed', String(state.action === type));
+      command.title = local(definition.label) || t(type);
+      (main ? controls : additional).appendChild(command);
     }
-    if (current.phase !== 'camp') controls.appendChild(button(t(state.moreActions ? 'lessActions' : 'moreActions'), () => { state.moreActions = !state.moreActions; render(); }, { className: 'action-button secondary-toggle', icon: 'hand', key: 'more-actions' }));
+    if (current.phase !== 'camp') {
+      const more = button(t(state.moreActions ? 'lessActions' : 'moreActions'), () => {
+        state.moreActions = !state.moreActions; state.targetPanel = false;
+        state.action = 'move'; state.targetId = ''; state.targetIds = []; render();
+      }, { className: 'action-button secondary-toggle', icon: 'more', key: 'more-actions' });
+      more.setAttribute('aria-expanded', String(state.moreActions)); controls.appendChild(more);
+    }
+    if (state.moreActions && additional.childElementCount) dock.appendChild(additional);
     dock.appendChild(controls);
     if (state.action === 'move' && current.me?.turn?.freeMoveFeet > 0) dock.appendChild(checkbox(t('freeMove'), 'freeMove'));
     if (state.targetPanel && ['search','hide'].includes(state.action) && !locked) {
@@ -514,19 +732,40 @@ export function mountCampaignApp(root, net = new Net()) {
         }
       } else if (maxTargets !== 0) {
         if (definition?.target === 'self') state.targetId = targets[0]?.id || '';
-        const target = field(t('target'), { name: 'action-target', value: state.targetId, options: [['', t('chooseTarget')], ...targets.map(item => [item.id, targetDetail(item)])], onChange: value => { state.targetId = value; render(); } }); choices.appendChild(target.wrap);
+        const target = field(t('target'), { name: 'action-target', value: state.targetId, options: [['', t('chooseTarget')], ...targets.map(item => [item.id, targetDetail(item)])], onChange: value => {
+          state.targetId = value;
+          const position = targets.find(item => item.id === value)?.position;
+          state.tile = position || null;
+          render(); if (position) world.center(position);
+        } }); choices.appendChild(target.wrap);
       }
       const weapon = current.actionCatalog?.weapons?.find(item => item.id === state.weaponId);
       const range = state.action === 'attack' ? state.thrown || weapon?.ranged ? weapon?.rangeFeet : weapon?.reachFeet : definition?.rangeFeet || (['interact', 'help', 'potion'].includes(state.action) ? 5 : null);
       if (range) choices.appendChild(el('p', 'range-hint', t('rangeHint', { range })));
       choices.appendChild(button(t('useAction'), () => { const target = maxTargets === 0 ? ownActor() : targets.find(item => item.id === (state.targetIds[0] || state.targetId)); if (target) selectedAction(target); else notice(t('chooseTarget')); }, { className: 'small', disabled: definition?.available === false, key: 'use-target-action' })); dock.appendChild(choices);
     }
-    const bottom = el('div', 'action-bottom');
-    const instruction = t(({ move: 'actionMove', attack: 'actionAttack', cast: 'actionCast', help: 'actionHelp', interact: 'actionInteract' })[state.action] || 'actionPrompt');
-    bottom.appendChild(el('p', 'action-instruction', instruction));
-    if (turnActor?.kind === 'monster') bottom.appendChild(button(t('enemyAdvance'), () => act({ type: 'enemy-turn' }), { className: 'primary', icon: 'arrow', disabled: !!current.reaction, key: 'enemy-turn' }));
-    else if (current.phase === 'combat') bottom.appendChild(button(t('endturn'), () => act({ type: 'endturn' }), { className: 'primary', icon: 'check', disabled: !!current.reaction || !mine || ownActor()?.dead, key: 'endturn' })); dock.appendChild(bottom);
-    if (state.error) { const error = el('div', 'action-error'); error.setAttribute('role', 'alert'); error.append(el('p', '', state.error), button(t('close'), () => { state.error = ''; render(); }, { className: 'ghost small', icon: 'close', key: 'dismiss-error' })); dock.appendChild(error); }
+    if (turnActor?.kind === 'monster') controls.appendChild(button(t('enemyAdvance'), () => act({ type: 'enemy-turn' }), {
+      className: 'primary turn-commit', icon: 'hourglass', disabled: !!current.reaction, key: 'enemy-turn',
+    }));
+    else if (current.phase === 'combat') controls.appendChild(button(t('endturn'), () => act({ type: 'endturn' }), {
+      className: 'primary turn-commit', icon: 'hourglass', disabled: !!current.reaction || !mine || ownActor()?.dead, key: 'endturn',
+    }));
+    const flyout = dock.querySelector('.action-targets, .action-extra');
+    if (flyout) {
+      flyout.classList.add('action-flyout');
+      flyout.prepend(iconButton(t('clearSelection'), () => {
+        clearAction(); state.action = 'move'; render();
+        hud.querySelector('[data-focus="action-move"]')?.focus({ preventScroll: true });
+      }, { className: 'flyout-close', icon: 'close', key: 'close-action' }));
+    }
+    if (state.error) {
+      const error = el('div', 'action-error'); error.setAttribute('role', 'alert');
+      error.appendChild(el('p', '', state.error));
+      if (state.errorCode === 'SOLO_OFFLINE') {
+        error.appendChild(button(t('refreshParty'), () => preview('refresh'), { className: 'small', icon: 'turnRight', key: 'refresh-party' }));
+      } else error.appendChild(iconButton(t('close'), () => { state.error = ''; render(); }, { className: 'ghost small', icon: 'close', key: 'dismiss-error' }));
+      dock.appendChild(error);
+    }
     return dock;
   }
   function checkbox(label, key) {
@@ -547,10 +786,22 @@ export function mountCampaignApp(root, net = new Net()) {
     return box;
   }
   function adventureMenu() {
-    const box = openDialog(t('brand'));
+    const box = openDialog(t('menu'), isSolo() ? t('soloMenu') : '');
     box.appendChild(presentationControl());
+    const help = el('details', 'menu-help');
+    help.append(el('summary', '', t('navGuide')), el('p', '', t('mapKeyHelp')),
+      el('p', '', t(state.visualStyle === 'diorama' ? 'cameraHelp' : 'mapPan')), el('p', '', t('guide3Copy')));
+    if (isSolo()) help.appendChild(el('p', '', t('soloGuide')));
+    box.appendChild(help);
     const options = el('div', 'dialogue-choices');
-    options.append(button(t('navAdventure'), () => { closeDialog(); showHome(); }, { icon: 'lantern' }), button(t('navLibrary'), () => { closeDialog(); showLibrary(); }, { icon: 'book' }), button(t('navGuide'), () => { closeDialog(); showGuide(); }, { icon: 'hand' }), button(t('privacySettings'), consentDialog, { icon: 'shield' }), button(t('signOut'), () => net.logout(), { className: 'ghost' })); box.appendChild(options);
+    if (isSolo()) {
+      options.append(button(t('soloReset'), restartPreview, { icon: 'turnRight', key: 'solo-reset' }),
+        button(t('soloReturn'), () => confirmDialog(t('soloLeave'), t('soloLeaveCopy'), showHome), { icon: 'door', key: 'solo-home' }));
+    } else {
+      options.append(button(t('navAdventure'), showHome, { icon: 'lantern' }), button(t('navLibrary'), showLibrary, { icon: 'tome' }),
+        button(t('privacySettings'), consentDialog, { icon: 'shield' }), button(t('signOut'), () => net.logout(), { className: 'ghost' }));
+    }
+    box.appendChild(options);
   }
   function characterDialog(actor) {
     const box = openDialog(local(actor.name), t('characterDetails'));
@@ -563,48 +814,172 @@ export function mountCampaignApp(root, net = new Net()) {
     const goal = game()?.privateGoal;
     if (goal) { const secret = el('details', 'private-goal'); secret.append(el('summary', '', t('privateGoal')), el('p', '', local(goal.title)), el('p', '', local(goal.description || goal.text)), el('p', 'small', t('privateHint'))); box.appendChild(secret); }
   }
+  function objectiveTarget(objective) {
+    const current = game();
+    if (!objective) return targetsFor('interact').find(item => item.id === 'exit');
+    if (objective.id === 'p0-clear') return current.actors.find(actor => actor.kind === 'monster' && !actor.dead);
+    const id = { 'p0-promise': 'p0-keeper', 'p0-carry': 'p0-ember', 'p0-light': 'p0-lamp' }[objective.id];
+    return targetsFor('interact').find(item => item.id === id);
+  }
+  function nearbyTarget() {
+    const current = game();
+    return targetsFor('interact').find(item => adjacent(item) && (!item.resolved || item.checks?.some(check => check.available)) &&
+      (item.id !== 'exit' || current.objectives?.every(objective => objective.complete)));
+  }
   function objectivesDialog() {
-    const current = game(), box = openDialog(t('objective'));
+    const current = game(), box = openDialog(t('objective'), local(current.episode.title));
     const goals = el('div', 'objective-list');
-    for (const objective of current.objectives || []) { const row = el('div', 'objective-item' + (objective.complete ? ' complete' : '')); row.append(glyph(objective.complete ? 'check' : 'lantern'), el('span', '', local(objective.title || objective.text))); goals.appendChild(row); }
+    for (const objective of current.objectives || []) {
+      const target = objectiveTarget(objective), label = local(objective.title || objective.text);
+      if (!objective.complete && target) {
+        const row = button(label, () => showTarget(target), { icon: 'center', className: 'objective-item', key: 'locate-' + objective.id });
+        row.title = t('locate') + ' · ' + targetLabel(target); goals.appendChild(row);
+      } else {
+        const row = el('div', 'objective-item' + (objective.complete ? ' complete' : ''));
+        row.append(glyph(objective.complete ? 'check' : 'lantern'), el('span', '', label)); goals.appendChild(row);
+      }
+    }
     box.appendChild(goals);
-    if (current.objectives?.every(objective => objective.complete)) box.appendChild(button(t('showExit'), () => { closeDialog(); state.tile = current.map.exit.position || current.map.exit; state.targetId = 'exit'; state.action = 'interact'; state.targetPanel = true; state.mapScroll = null; render(); }, { className: 'primary wide', icon: 'arrow' }));
+    if (current.objectives?.every(objective => objective.complete)) box.appendChild(button(t('showExit'), () => showTarget(objectiveTarget()), { className: 'primary wide', icon: 'arrow', key: 'locate-exit' }));
+    else if (current.episode.index === 0) box.appendChild(el('p', 'muted', t('objectiveTip')));
+  }
+  function clearFeedback() {
+    clearTimeout(replyTimer); clearTimeout(eventTimer); replyId = null; lastEvent = null;
+  }
+  function trackFeedback(previous, next) {
+    const last = previous?.chronicle?.at(-1);
+    if (!last || !next || previous.episode.id !== next.episode.id) { clearFeedback(); return; }
+    const fresh = next.chronicle.filter(entry => entry.id > last.id);
+    // Preserve the line in the journal, but make room for the new fight's
+    // initiative and action feedback as soon as exploration ends.
+    if ((previous.phase !== 'combat' && next.phase === 'combat') ||
+        fresh.some(entry => entry.key === 'story.choice')) clearFeedback();
+    const reply = fresh.findLast(entry => entry.reply);
+    if (reply) {
+      replyId = reply.id;
+      clearTimeout(replyTimer);
+      replyTimer = setTimeout(() => { replyId = null; hud.querySelector('.road-reply')?.remove(); }, 14000);
+    }
+    const outcome = fresh.findLast(entry => /^rules\.(attack|attack-roll|damage|heal|spell-cast|death-save|second-wind|ability-check)$/.test(entry.key) || entry.key === 'challenge.complete');
+    if (outcome) {
+      lastEvent = outcome; clearTimeout(eventTimer);
+      eventTimer = setTimeout(() => { lastEvent = null; hud.querySelector('.turn-result')?.remove(); }, 6200);
+    }
+  }
+  function replyBanner(reply) {
+    const box = el('section', 'road-reply'); box.setAttribute('role', 'status');
+    const avatar = npcPortrait(reply.args.targetId); if (avatar) box.appendChild(avatar);
+    const line = el('div');
+    line.append(el('strong', '', local(reply.args?.name)), el('p', '', local(reply.reply))); box.appendChild(line);
+    box.appendChild(iconButton(t('close'), () => { replyId = null; box.remove(); }, { key: 'dismiss-reply', icon: 'close' }));
+    return box;
+  }
+  function initiativeDialog() {
+    const current = game(), box = openDialog(t('initiativeOrder'));
+    const list = el('ol', 'initiative-list');
+    for (const id of current.initiative || []) {
+      const actor = current.actors.find(item => item.id === id); if (!actor || actor.dead) continue;
+      const item = el('li', actor.id === current.turn?.actorId ? 'current' : '', local(actor.name));
+      if (actor.id === current.turn?.actorId) item.setAttribute('aria-current', 'step');
+      list.appendChild(item);
+    }
+    box.appendChild(list);
+  }
+  function playHeading(current) {
+    const heading = el('header', 'adventure-heading'), chapter = el('div', 'chapter-title'), words = el('div');
+    words.append(el('h1', '', t('brand')), el('div', 'location', local(current.episode.place || current.episode.title)));
+    chapter.append(lanternSeal(), words);
+    const turnActor = current.actors.find(actor => actor.id === current.turn?.actorId);
+    const ownTurn = current.turn?.memberId === state.view.me.id, combat = current.phase === 'combat';
+    const turnLabel = combat ? ownTurn ? t('yourTurn') : t(turnActor?.kind === 'monster' ? 'enemyTurnName' : 'waitingTurn', { name: local(turnActor?.name) }) : t(isSolo() ? 'solo' : 'exploring');
+    const details = el('div', 'world-details');
+    const situation = combat ? button(turnLabel, initiativeDialog, { className: 'turn-label', icon: 'crossed', key: 'initiative' }) : withIcon('star', turnLabel, 'turn-label');
+    if (current.turn?.round) situation.appendChild(el('span', 'turn-round', t('round', { number: current.turn.round })));
+    if (combat) situation.title = t('initiativeOrder');
+    const completed = current.objectives?.filter(item => item.complete).length || 0;
+    const goals = button(t('objectivesShort'), objectivesDialog, { icon: 'pennant', key: 'open-objectives' });
+    goals.appendChild(el('span', 'goal-count', completed + '/' + (current.objectives?.length || 0)));
+    const journal = button(t('journalShort'), journalDialog, { icon: 'tome', key: 'open-journal' });
+    const menu = button(t('menu'), adventureMenu, { icon: 'gear', key: 'play-menu' });
+    for (const command of [goals, journal, menu]) command.title = command.textContent;
+    details.append(goals, journal, languageMenu(), menu);
+    heading.append(chapter, situation, details);
+    if (!isSolo()) heading.appendChild(connectionStatus());
+    return heading;
+  }
+  function partyStrip(current) {
+    const party = el('div', 'party-strip'), actors = current.actors.filter(actor => actor.kind === 'player');
+    party.setAttribute('role', 'group'); party.setAttribute('aria-label', t('party'));
+    party.style.setProperty('--party-size', actors.length);
+    for (const actor of actors) {
+      const mine = actor.memberId === state.view.me.id;
+      const canSelect = isSolo() && !mine && !current.reaction;
+      const name = local(actor.name), status = actor.dead ? t('dead') : actor.downed ? t('downed') : '';
+      const chip = button('', () => {
+        if (canSelect) preview('select', { memberId: actor.memberId });
+        else characterDialog(actor);
+      }, { className: 'party-chip' + (current.turn?.actorId === actor.id ? ' current' : '') + (mine ? ' mine' : ''), key: 'party-' + actor.id });
+      chip.replaceChildren();
+      chip.title = t(canSelect ? 'soloSwitch' : 'inspectHero', { name });
+      // Keep the visible name and HP in the button's accessible name. Extra
+      // context belongs after the numbers so voice commands match the card.
+      const description = [t('hp'), t(actor.classId), mine && t(isSolo() ? 'currentHero' : 'you'), chip.title].filter(Boolean);
+      const avatar = el('span', 'party-portrait'); avatar.appendChild(playerPortrait(actor.classId, 130));
+      const info = el('span', 'party-chip-info');
+      const label = el('span', 'party-chip-name', name), row = el('span', 'party-vitals');
+      row.append(el('span', 'party-chip-health', actor.hp + '/' + actor.maxHp));
+      const bar = el('span', 'health-bar' + (actor.hp / actor.maxHp < .3 ? ' low' : ''));
+      const fill = el('i'); fill.style.width = Math.max(0, Math.min(100, actor.hp / actor.maxHp * 100)) + '%'; bar.appendChild(fill); row.appendChild(bar);
+      info.append(label, row);
+      if (mine) chip.appendChild(glyph('star'));
+      if (status) chip.appendChild(el('span', 'party-chip-condition', status));
+      chip.append(avatar, info, el('span', 'visually-hidden', description.join(' · '))); party.appendChild(chip);
+    }
+    return party;
+  }
+  function actionRibbon(current) {
+    const me = current.me;
+    if (current.phase === 'combat') {
+      if (current.turn?.memberId === me?.memberId && me?.turn) return el('div', 'action-instruction budget', t('actionBudget', {
+        actions: (me.turn.actions || 0) + (me.turn.extraNonMagicActions || 0), bonus: me.turn.bonusActions || 0, movement: me.turn.movementFeet || 0,
+      }));
+      return null;
+    }
+    if (state.targetPanel || state.moreActions) return null;
+    const next = nearbyTarget();
+    if (next) return button(t('interact') + ' · ' + targetLabel(next), () => interactionDialog(next), { icon: 'voice', className: 'action-instruction nearby-action', key: 'nearby-target' });
+    const remaining = current.objectives.filter(item => !item.complete);
+    const order = ['p0-carry', 'p0-promise', 'p0-clear', 'p0-light'];
+    const objective = order.map(id => remaining.find(item => item.id === id)).find(Boolean) || remaining[0];
+    const tip = { 'p0-carry': 'findEmber', 'p0-promise': 'findKeeper', 'p0-clear': 'findSparks', 'p0-light': 'findLamp' }[objective?.id];
+    const opening = current.episode.index === 0 && !current.chronicle.some(item => item.key === 'rules.move' || item.key === 'story.choice');
+    const goal = !remaining.length ? t(current.episode.index === 0 ? 'ferryHere' : 'nextChapterHint') : opening ? t('firstLight') : tip ? t(tip) : local(objective.title);
+    const target = objectiveTarget(objective);
+    const hint = button(goal, () => target ? showTarget(target) : objectivesDialog(), { icon: 'pennant', className: 'action-instruction', key: 'track-goal' });
+    hint.title = t(target ? 'locate' : 'objectivesShort'); return hint;
   }
   function adventurePage() {
     const current = game(), main = el('main', 'adventure-page world-first'); main.id = 'main';
-    const heading = el('div', 'adventure-heading'), title = el('div', 'chapter-title'), ep = current.episode || campaign().episode || {};
-    title.append(el('div', 'eyebrow', (ep.index ?? campaign().episodeIndex) === 0 ? t('prologue') : t('episode', { number: ep.index ?? campaign().episodeIndex })), el('h1', '', local(ep.title) || t('brand')));
-    const turnActor = current.actors?.find(actor => actor.id === current.turn?.actorId);
-    const turnLabel = current.phase === 'combat' ? current.turn?.memberId === state.view.me.id ? t('yourTurn') : t(turnActor?.kind === 'monster' ? 'enemyTurnName' : 'waitingTurn', { name: local(turnActor?.name) }) : t('exploring');
-    const situation = el('div', 'situation'); situation.appendChild(withIcon(current.phase === 'combat' ? 'sword' : 'lantern', turnLabel + (current.turn?.round ? ' · ' + t('round', { number: current.turn.round }) : ''), 'turn-label'));
-    const details = el('div', 'world-details'); const completed = current.objectives?.filter(item => item.complete).length || 0;
-    details.append(button(t('objectivesShort') + ' ' + completed + '/' + (current.objectives?.length || 0), objectivesDialog, { className: 'ghost small', icon: 'lantern', key: 'open-objectives' }), button(t('journalShort'), journalDialog, { className: 'ghost small', icon: 'book', key: 'open-journal' }));
-    heading.append(title, situation, details); main.appendChild(heading);
-    const reaction = reactionBanner(); if (reaction) main.appendChild(reaction);
-    const party = el('div', 'party-strip'); party.tabIndex = 0; party.setAttribute('aria-label', t('party'));
-    for (const actor of current.actors || []) if (actor.kind === 'player') {
-      const chip = button('', () => characterDialog(actor), { className: 'party-chip' + (current.turn?.actorId === actor.id ? ' current' : '') + (actor.memberId === state.view.me.id ? ' mine' : ''), key: 'party-' + actor.id }); chip.replaceChildren();
-      const avatar = el('span', 'party-portrait'); avatar.appendChild(playerPortrait(actor.classId, 64)); const info = el('span', 'party-chip-info');
-      info.append(el('span', 'party-chip-name', local(actor.name) + (actor.memberId === state.view.me.id ? ' · ' + t('you') : '')), el('span', 'party-chip-health', `${actor.hp} / ${actor.maxHp} ${t('hp')}`));
-      const bar = el('span', 'health-bar' + (actor.hp / actor.maxHp < .3 ? ' low' : '')); const fill = el('i'); fill.style.width = Math.max(0, Math.min(100, actor.hp / actor.maxHp * 100)) + '%'; bar.appendChild(fill); info.appendChild(bar);
-      if (actor.dead || actor.downed) info.appendChild(el('span', 'party-chip-condition', t(actor.dead ? 'dead' : 'downed')));
-      chip.append(avatar, info); party.appendChild(chip);
+    main.appendChild(playHeading(current));
+    const reaction = reactionBanner();
+    const reply = current.chronicle.find(entry => entry.id === replyId);
+    if (reaction) main.appendChild(reaction);
+    else if (reply) main.appendChild(replyBanner(reply));
+    else if (lastEvent) {
+      const outcome = el('div', 'turn-result', logText(lastEvent)); outcome.setAttribute('role', 'status'); main.appendChild(outcome);
     }
-    if (current.phase === 'combat' && current.initiative?.length) {
-      const order = el('details', 'initiative-summary'); order.appendChild(el('summary', '', t('initiativeOrder'))); const list = el('ol', 'initiative-popover');
-      for (const id of current.initiative) { const actor = current.actors.find(item => item.id === id); if (!actor || actor.dead) continue; const item = el('li', actor.id === current.turn?.actorId ? 'current' : '', local(actor.name)); if (actor.id === current.turn?.actorId) item.setAttribute('aria-current', 'step'); list.appendChild(item); } order.appendChild(list); party.appendChild(order);
-    }
-    main.appendChild(party);
-    const stage = el('section', 'world-stage'), frame = el('div', 'map-frame'), announcement = el('div', 'map-announcement'); announcement.setAttribute('aria-live', 'polite');
-    const map = tacticalMap(current, { visualStyle: state.visualStyle, locale: state.locale, t, memberId: state.view.me.id, selection: state.tile, targetId: state.targetId, action: state.action, zoom: state.zoom, scroll: state.mapScroll, onScroll: value => { state.mapScroll = value; }, onTile: tileAction, onSelection: point => { state.tile = point; announcement.textContent = map.describe(point); } }); disposers.push(map.dispose);
-    const tools = el('div', 'map-tools'); tools.setAttribute('aria-label', t('mapZoom'));
-    for (const [label, symbol, delta] of [['zoomOut', '−', -16], ['zoomIn', '+', 16]]) { const command = button(symbol, () => { state.zoom = Math.max(32, Math.min(64, state.zoom + delta)); state.mapScroll = null; render(); }, { className: 'ghost small map-zoom-button', disabled: delta < 0 ? state.zoom <= 32 : state.zoom >= 64, key: delta > 0 ? 'zoom-in' : 'zoom-out' }); command.setAttribute('aria-label', t(label) + ' (' + symbol + ')'); command.title = t(label); tools.appendChild(command); }
-    const center = button(t('centerMap'), () => map.center(), { className: 'ghost small map-center-button', icon: 'move', key: 'center-map' }); center.querySelector('span:last-child').classList.add('visually-hidden'); center.title = t('centerMap'); tools.appendChild(center);
-    const caption = el('div', 'map-caption'); caption.append(el('span', '', t('mapPan')), el('span', 'keyboard-help', t('mapKeyHelp')));
-    frame.append(map.viewport, tools, announcement); stage.append(frame, caption); main.appendChild(stage);
+    main.appendChild(world.cameraButtons());
+    const consoleRow = el('div', 'party-and-actions'), actions = el('div', 'play-controls');
+    consoleRow.appendChild(partyStrip(current));
     const position = current.me?.position;
-    for (const link of current.traversals || []) if (position && [link.from, link.to].some(point => point.x === position.x && point.y === position.y)) main.appendChild(button(local(link.label || link.name) || t('traverse'), () => act({ type: 'traverse', traversalId: link.id }), { icon: 'arrow', className: 'ghost traversal-control', key: 'traverse-' + link.id }));
-    main.appendChild(actionDock()); return main;
+    for (const link of current.traversals || []) if (position && [link.from, link.to].some(point => point.x === position.x && point.y === position.y)) {
+      actions.appendChild(button(local(link.label || link.name) || t('traverse'), () => act({ type: 'traverse', traversalId: link.id }), { icon: 'arrow', className: 'traversal-control', key: 'traverse-' + link.id }));
+    }
+    const ribbon = actionRibbon(current);
+    if (ribbon) actions.appendChild(ribbon);
+    actions.appendChild(actionDock());
+    consoleRow.appendChild(actions); main.appendChild(consoleRow);
+    return main;
   }
   async function beginPurchase() {
     const access = campaign()?.access;
@@ -631,21 +1006,43 @@ export function mountCampaignApp(root, net = new Net()) {
     return box;
   }
   function milestonePage() {
-    const main = el('main', 'milestone-page'); main.id = 'main'; const defeated = game()?.phase === 'defeat', completed = campaign()?.status === 'completed' || game()?.phase === 'ended';
-    const hero = el('section', 'milestone-hero'); const art = el('div', 'milestone-scene'); appendScene(art, { width: 640, height: 280, episode: game()?.episode?.id });
-    hero.append(art, el('div', 'eyebrow', t(completed || defeated ? 'navLibrary' : 'milestone')), el('h1', '', t(defeated ? 'defeatTitle' : completed ? 'campaignComplete' : 'campRestTitle')), el('p', '', t(defeated ? 'defeatCopy' : completed ? 'campaignCompleteCopy' : 'campRestCopy'))); main.appendChild(hero);
+    const main = el('main', 'milestone-page scene-page'); main.id = 'main';
+    const defeated = game()?.phase === 'defeat', completed = campaign()?.status === 'completed' || game()?.phase === 'ended';
+    const chapter = game().episode;
+    const hero = el('section', 'milestone-hero'), buttons = el('div', 'button-row');
+    hero.append(lanternSeal(), el('div', 'eyebrow', t(defeated ? 'storyRecap' : chapter.index === 0 ? 'prologueEnd' : 'chapterEnd')),
+      el('h1', '', defeated ? t('defeatTitle') : completed ? t('campaignComplete') : local(chapter.title)),
+      el('p', 'outro', defeated ? t('defeatCopy') : local(chapter.outro) || t('campRestCopy')));
+    if (!defeated && chapter.summary) hero.appendChild(el('p', 'camp-summary', local(chapter.summary)));
+    buttons.append(button(t('downloadChronicle'), downloadChronicle, { icon: 'tome', key: 'download-chronicle' }),
+      button(t('journalShort'), journalDialog, { icon: 'pennant', key: 'open-journal' }));
+    hero.appendChild(buttons); main.appendChild(hero);
+    if (isSolo()) {
+      main.classList.add('solo-ending');
+      const after = el('div', 'ending-actions');
+      if (state.errorCode === 'SOLO_OFFLINE') {
+        after.append(el('p', 'muted', t('soloOffline')),
+          button(t('refreshParty'), () => preview('refresh'), { className: 'wide', icon: 'turnRight', key: 'refresh-party' }));
+      }
+      after.append(el('p', 'muted', t('noPermanentSave')),
+        button(t('soloReplay'), () => preview('reset'), { className: 'primary wide', icon: 'turnRight', key: 'solo-replay', disabled: state.previewPending }),
+        button(t('newParty'), hostAdventure, { className: 'wide', icon: 'users', key: 'create-campaign' }),
+        button(t('soloReturn'), showHome, { className: 'ghost wide', icon: 'door', key: 'solo-home' }));
+      main.appendChild(after);
+      return main;
+    }
     if (defeated) main.appendChild(button(t('newAdventure'), () => send('campaign:create', { uiLocale: state.locale, narrationLocale: state.locale }), { className: 'primary', icon: 'lantern', key: 'new-adventure' }));
     if (completed || defeated) {
-      const row = el('div', 'button-row'); row.append(button(t('downloadChronicle'), downloadChronicle, { icon: 'book' }), button(t('backHome'), showLibrary, { className: 'primary', icon: 'arrow' })); main.append(row, journal({ full: true })); return main;
+      main.append(button(t('backHome'), showLibrary, { className: 'primary', icon: 'arrow' }), journal({ full: true })); return main;
     }
     const grid = el('div', 'milestone-grid'); const growth = el('section', 'panel'); const advancement = game()?.advancement;
     growth.append(el('h2', '', t('growthTitle')), el('p', 'muted small', t('growthCopy')));
     if (advancement?.targetLevel) growth.appendChild(el('span', 'badge gold', t('level', { level: advancement.targetLevel })));
     const changes = el('ul', 'growth-list'); for (const change of Array.isArray(advancement?.changes) ? advancement.changes : advancement?.changes ? [advancement.changes] : []) changes.appendChild(el('li', '', local(change.text || change))); growth.appendChild(changes);
-    const preview = advancement?.previews?.find(item => item.id === game()?.me?.id);
-    if (preview?.hpIncrease) changes.appendChild(el('li', '', t('hpIncrease', { value: preview.hpIncrease })));
-    for (const feature of preview?.newFeatures || []) changes.appendChild(el('li', '', local(RULE_LABELS[feature]) || t(feature)));
-    for (const [level, maximum] of Object.entries(preview?.maxSpellSlots || {})) if (maximum > (game()?.me?.maxSpellSlots?.[level] || 0)) changes.appendChild(el('li', '', t('newSpellSlots', { level, value: maximum })));
+    const levelPreview = advancement?.previews?.find(item => item.id === game()?.me?.id);
+    if (levelPreview?.hpIncrease) changes.appendChild(el('li', '', t('hpIncrease', { value: levelPreview.hpIncrease })));
+    for (const feature of levelPreview?.newFeatures || []) changes.appendChild(el('li', '', local(RULE_LABELS[feature]) || t(feature)));
+    for (const [level, maximum] of Object.entries(levelPreview?.maxSpellSlots || {})) if (maximum > (game()?.me?.maxSpellSlots?.[level] || 0)) changes.appendChild(el('li', '', t('newSpellSlots', { level, value: maximum })));
     growth.appendChild(button(t(ownMember()?.confirmed ? 'growthConfirmed' : 'confirmGrowth'), () => campaignCommand('level-confirm'), { className: 'primary wide', icon: 'check', disabled: ownMember()?.confirmed, key: 'level-confirm' }));
     const company = el('section', 'panel'); company.append(el('h3', '', t('party')), renderParty({ showConfirmed: true }));
     const allConfirmed = campaign().members?.every(member => member.confirmed);
@@ -657,45 +1054,71 @@ export function mountCampaignApp(root, net = new Net()) {
     main.append(el('div', 'divider'), journal({ full: true })); return main;
   }
   function downloadChronicle() {
-    const text = [t('brand'), '', local(game()?.episode?.title), '', ...(game()?.chronicle || []).map(logText)].join('\n');
+    const text = [t('brand'), '', local(game()?.episode?.title), '', ...(game()?.chronicle || []).map(logText).filter(Boolean)].join('\n');
     const href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })); const link = el('a'); link.href = href; link.download = 'the-lantern-road-chronicle.txt'; link.click(); setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
   function render() {
     if (destroyed) return;
     const focused = root.contains(document.activeElement) ? document.activeElement.dataset?.focus : null;
-    const journalScroll = root.querySelector('.journal-entries')?.scrollTop || 0;
+    const scrollPositions = [...hud.querySelectorAll('.chronicle-entries,.action-flyout')].map(node => [node.classList[0], node.scrollTop]);
+    const expanded = [...hud.querySelectorAll('details[open]')].map(node => node.className);
     disposers.forEach(dispose => dispose()); disposers = [];
     document.documentElement.lang = state.locale;
     document.documentElement.dataset.visualStyle = root.dataset.visualStyle = state.visualStyle;
     document.title = t('brand') + ' · ' + t('subtitle');
-    const playing = state.screen === 'campaign' && game() && !['camp','ended','defeat'].includes(game().phase);
-    root.classList.toggle('is-playing', !!playing);
-    root.replaceChildren(renderHeader());
-    let page, sceneKey = state.screen;
+    // The viewport is a sibling of the interface. It stays attached through
+    // incoming snapshots, control changes and visits to the campfire.
+    let page, sceneKey = state.screen, stage = 'welcome';
     if (state.screen === 'guide') page = guidePage();
     else if (state.screen === 'library') page = libraryPage();
     else if (state.view?.campaign) {
-      if (campaign().status === 'lobby' || !game()) { page = campPage(); sceneKey = 'camp'; }
-      else if (['camp','ended','defeat'].includes(game()?.phase) || campaign().status === 'completed') { page = milestonePage(); sceneKey = 'milestone'; }
-      else { page = adventurePage(); sceneKey = 'adventure'; }
+      if (campaign().status === 'lobby' || !game()) { page = campPage(); stage = sceneKey = 'lobby'; }
+      else if (['camp','ended','defeat'].includes(game()?.phase) || campaign().status === 'completed') { page = milestonePage(); stage = sceneKey = 'camp'; }
+      else { page = adventurePage(); stage = sceneKey = 'play'; }
     } else page = homePage();
-    root.append(page, renderFooter()); updateStatus();
-    if (previousScene && sceneKey !== previousScene) window.scrollTo({ top: 0, behavior: 'instant' }); previousScene = sceneKey;
-    if (focused) [...root.querySelectorAll('[data-focus]')].find(node => node.dataset.focus === focused)?.focus({ preventScroll: true });
-    const scroll = root.querySelector('.journal-entries'); if (scroll) scroll.scrollTop = journalScroll;
+    const playing = stage === 'play', changed = previousScene !== sceneKey;
+    root.dataset.screen = sceneKey;
+    root.classList.toggle('is-playing', playing);
+    page.tabIndex = -1;
+    if (playing) hud.replaceChildren(page);
+    else hud.replaceChildren(renderHeader(), page, renderFooter());
+    if (!changed) {
+      for (const node of hud.querySelectorAll('details')) if (expanded.includes(node.className)) node.open = true;
+      for (const [name, scroll] of scrollPositions) {
+        const node = hud.querySelector('.' + name); if (node) node.scrollTop = scroll;
+      }
+    }
+    world.show(stage);
+    soundtrack.sync(game() || null, campaign()?.id || null);
+    updateStatus();
+    if (previousScene && changed) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      if (!dialog) page.focus({ preventScroll: true });
+    } else if (focused && !dialog) {
+      [...root.querySelectorAll('[data-focus]')].find(node => node.dataset.focus === focused)?.focus({ preventScroll: true });
+    }
+    previousScene = sceneKey;
   }
   function receiveCampaign(view) {
-    if (!view?.campaign) return;
-    const changedContext = view.campaign.id !== campaign()?.id || view.game?.phase !== game()?.phase;
-    if (view.campaign.id !== campaign()?.id || view.game?.episode?.id !== game()?.episode?.id) { state.mapScroll = null; state.tile = null; }
+    if (destroyed || !view?.campaign) return;
+    const changedChapter = view.campaign.id !== campaign()?.id || view.game?.episode?.id !== game()?.episode?.id;
+    const changedContext = changedChapter || view.game?.phase !== game()?.phase;
+    if (reconnecting) world.restore();
+    if (changedChapter || reconnecting) clearFeedback();
+    else trackFeedback(game(), view.game);
+    reconnecting = false;
+    if (changedContext || view.me?.id !== state.view?.me?.id) resetActions();
+    if (changedChapter) world.reset();
     state.view = view; state.screen = 'campaign'; state.pending = false;
-    if (view.me?.uiLocale) state.locale = normalizeLocale(view.me.uiLocale);
+    if (!view.solo && view.me?.uiLocale) state.locale = normalizeLocale(view.me.uiLocale);
     state.error = ''; state.errorCode = '';
     if (changedContext) closeDialog(); render();
   }
   net.onHello = message => {
+    if (destroyed) return;
     state.account = message.account || null; state.connected = true; state.pending = false;
     setStorageIdentity(net.server, state.account); loadPresentation();
+    if (isSolo() || state.previewPending) { updateStatus(); return; }
     closeDialog();
     if (state.account) {
       const intent = pendingIntent; pendingIntent = null;
@@ -708,17 +1131,26 @@ export function mountCampaignApp(root, net = new Net()) {
         fetch(net.server + '/api/pilot/status?campaignId=' + encodeURIComponent(query.get('campaign')), { headers: { Authorization: 'Bearer ' + net.token } }).then(response => response.json()).then(() => send('campaign:open', { campaignId: query.get('campaign') })).catch(() => notice(t('purchasePending')));
       }
     }
+    else if (new URLSearchParams(location.search).get('invite')) joinDialog(new URLSearchParams(location.search).get('invite'));
     render();
   };
   net.onIdentityChange = identity => {
-    if (state.account !== identity.account) { state.view = null; state.library = []; state.screen = 'home'; state.pilot = null; state.error = ''; state.errorCode = ''; state.mapScroll = null; closeDialog(); }
+    if (destroyed) return;
+    if (state.account !== identity.account) {
+      state.library = []; state.pilot = null;
+      if (!isSolo() && !state.previewPending) { leaveSession(); state.screen = 'home'; }
+    }
     state.account = identity.account; setStorageIdentity(identity.server, identity.account); loadPresentation();
   };
-  net.onCampaign = receiveCampaign;
-  net.onCampaignLibrary = view => { state.library = view?.campaigns || []; state.pending = false; render(); };
+  net.onCampaign = view => { if (!isSolo() && !state.previewPending) receiveCampaign(view); };
+  net.onCampaignLibrary = view => {
+    state.library = view?.campaigns || []; state.pending = false;
+    if (!isSolo() && !state.previewPending) render();
+  };
   net.onState = () => {}; // The legacy prototype sends a lobby snapshot on hello; its UI stays isolated.
   net.onAuthOk = () => {};
   net.onAuthError = message => {
+    if (isSolo() || state.previewPending || destroyed) return;
     state.pending = false;
     if (!dialog?.querySelector('[data-auth-error]')) authDialog();
     const target = dialog?.querySelector('[data-auth-error]'); if (target) target.textContent = state.locale === 'zh-CN' ? message : t('authFailed');
@@ -726,17 +1158,41 @@ export function mountCampaignApp(root, net = new Net()) {
   };
   net.onError = message => { state.pending = false; updateStatus(); const text = state.locale === 'en' && /[\u3400-\u9fff]/.test(message) ? t('failed') : message; if (game()) { state.error = text; render(); } else notice(text, true); };
   net.onAck = message => { state.pending = net.pending.size > 0; updateStatus(); if (!message.ok && message.msg) { state.errorCode = message.code; state.error = campaignRuleError(message.code, state.locale) || t('failed'); if (game()) render(); else notice(state.error, true); } };
-  const keydown = event => { if (event.key === 'Escape' && !dialog && state.action !== 'move') { state.action = 'move'; state.targetId = ''; render(); } };
+  const keydown = event => {
+    if (event.key !== 'Escape' || dialog) return;
+    if (state.targetPanel || state.moreActions || state.action !== 'move') {
+      clearAction(); state.action = 'move'; render();
+      hud.querySelector('[data-focus="action-move"]')?.focus({ preventScroll: true });
+    } else if (state.error && state.errorCode !== 'SOLO_OFFLINE') { state.error = ''; render(); }
+  };
   document.addEventListener('keydown', keydown);
-  const statusTimer = setInterval(() => { state.connected = net.ws?.readyState === 1; updateStatus(); }, 1500);
+  const statusTimer = setInterval(() => {
+    const connected = net.ws?.readyState === 1;
+    if (!connected && state.connected && !isSolo()) { soundtrack.stop(); reconnecting = true; }
+    state.connected = connected;
+    updateStatus();
+  }, 1500);
   const heartbeat = setInterval(() => net.send('ping'), 25000);
   loadPresentation(); render();
+  const featureServer = net.server;
+  solo.features(featureServer).then(available => {
+    if (destroyed || !available || net.server !== featureServer) return;
+    state.soloAvailable = true;
+    if (['home', 'guide'].includes(state.screen)) render();
+  });
   if (!net.server) {
     const box = openDialog(t('serverTitle'), t('serverHint')); const address = field(t('serverAddress'), { name: 'server-address', placeholder: 'https://your-server.example' }); box.append(address.wrap, button(t('serverConnect'), () => { if (net.setServer(address.input.value)) closeDialog(); }, { className: 'primary wide' }));
   } else net.connect();
   const query = new URLSearchParams(location.search);
-    if (['cancel', 'cancelled'].includes(query.get('purchase'))) notice(t('purchaseCancel'));
-  return { state, receiveCampaign, render, destroy() { destroyed = true; disposers.forEach(dispose => dispose()); clearInterval(statusTimer); clearInterval(heartbeat); document.removeEventListener('keydown', keydown); closeDialog(); } };
+  if (['cancel', 'cancelled'].includes(query.get('purchase'))) notice(t('purchaseCancel'));
+  return {
+    state, receiveCampaign, render, get map() { return world.map; },
+    destroy() {
+      destroyed = true; solo.clear(); world.dispose(); soundtrack.stop(); clearFeedback();
+      disposers.forEach(dispose => dispose()); clearInterval(statusTimer); clearInterval(heartbeat);
+      document.removeEventListener('keydown', keydown); closeDialog(); hud.remove();
+    },
+  };
 }
 
 archiveLegacyStorage();

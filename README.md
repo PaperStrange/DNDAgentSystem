@@ -1,29 +1,37 @@
 # The Lantern Road · 灯火之路
 
-An original cooperative pixel-fantasy campaign for **2–5 players**, with English and Simplified Chinese interfaces and narration. A free prologue leads into three persistent episodes: a walking orchard, a rain clockhouse and a sky-seed vigil. Players share a campaign, make civic choices, discover individual objectives and resume their characters and chronicles across devices.
+Bring a ferry home at dusk. Ask Oru who should keep the oil, carry the ember across Reedwake and face the Wicklings on the far bank. Play the free prologue on your own or start a saved campaign with **2–5 friends**. The campaign continues through the Walking Orchard, Rain Clockhouse and Sky Seed Vigil. English and Simplified Chinese are available throughout.
 
-This is the **v2 development branch, `codex/lantern-road-v2`**. The earlier checkpoint remains separate. The campaign software, bounded rules, persistence and pilot payment/evidence systems are implemented. A first competitor-informed visual pass puts the world, party and actions together, with selectable pixel and illustrated tabletop presentations. Visual acceptance has equal priority with core systems. Human rules review, observed playtests, pacing, production art and real commercial gates remain pending. See [implementation status](docs/reconstruction/implementation-status.md) for current evidence and limits.
+This is the **v3 Reedwake branch** on [draft PR #3](https://github.com/PaperStrange/DNDAgentSystem/pull/3), built on the separate v2 branch. See the [showcase plan](docs/plans/reedwake-showcase.md) and [implementation record](docs/reconstruction/implementation-status.md).
 
-During play, use **Menu → Choose your view** to switch between atmospheric pixel fantasy and illustrated tabletop. Outside play, use **Presentation** in the footer. The preference stays in this browser for the current account/server; party members can choose independently and switch without changing their campaign.
+[![Rowan, Pip and Mira beside the fire at the playable crossing](docs/design/evidence/reedwake/campfire.webp)](docs/design/evidence/reedwake/)
 
-For a playable art-direction comparison, start with `DND_ART_LAB=1 DND_OFFLINE=1 npm start` and open `/art-lab.html`. Pixel fantasy, painted storybook, a real 3D diorama and illustrated tabletop share one temporary Reedwake encounter: move, interact, fight and change turns in any view. Enlarge a style for precise play or compare all four together. Its preference applies only to this comparison; it does not change saved campaigns. See [live comparison and validation](docs/design/live-art-comparison.md).
+[Watch the crossing](docs/design/evidence/reedwake/gameplay.mp4) · [Watch four views share one encounter](docs/design/evidence/reedwake/four-views.mp4) · [See the gameplay captures and checks](docs/design/evidence/reedwake/)
 
 ## Run locally
 
-The browser server requires **Node 22.13+** for built-in SQLite. CI targets Node 22; current local verification uses Node 24. Native Electron/Capacitor packages are retained but are not verified for this runtime.
+Use **Node 22.13 or newer** with built-in SQLite. From the v3 checkout, run these commands.
 
 ```sh
-npm ci
-npm start
+npm ci --ignore-scripts --no-audit --no-fund
+npm run showcase
 ```
 
-Open `http://localhost:3000` in separate browser profiles or devices, create accounts, create/join a campaign, choose presets and begin the free prologue. The default server does not offer checkout without merchant configuration. To exercise the complete pack in an explicitly free, offline invited pilot:
+Open [localhost:3000](http://localhost:3000). The showcase enables the two temporary play modes and defaults to offline narration. It needs no provider key. Ctrl+C stops the server.
 
-```sh
-DND_PILOT_FREE=1 DND_OFFLINE=1 npm start
-```
+- **Try Solo** lets you control Rowan, Pip and Mira. Select a portrait to change leaders outside combat. Turns and reactions switch automatically. Reach camp to download your chronicle. This private preview ends on leave, reload or 45 minutes of inactivity.
+- **Host Adventure** and **Join Friends** use accounts and persistent campaign saves. Share an invitation with friends or use separate browser profiles to test together. New parties see the wide river. Older campaigns keep their original geography.
+- **[Art comparison](http://localhost:3000/art-lab.html)** gives four live views of one separate, temporary encounter. Move and fight in any panel to see the same outcome in all four. See [the comparison guide](docs/design/live-art-comparison.md).
 
-`DND_PORT` changes the port; `DND_DATA_DIR` selects a private persistent save directory. Keep that directory and backups outside the public web root. The current service uses one authoritative server process per database, not a distributed multi-instance deployment.
+## Controls
+
+Choose **Menu → World style** to switch between **3D at dusk**, **Pixel fantasy** and **Illustrated tabletop**. Each player controls their own presentation. In 3D, drag to pan, pinch or scroll to zoom, and use Q/E or Shift-drag to rotate. Select the compass to return to the current hero. The map button fits the whole board. Arrow keys select tiles and Enter activates them. The setting for reduced motion follows the device. Enable sound when ready and adjust music and effects separately.
+
+## Server options
+
+Use `npm start` for the standard campaign server. Set `DND_SOLO_PREVIEW=1` and `DND_ART_LAB=1` independently to offer either temporary mode. The default configuration has no merchant checkout. To exercise the full pack in an explicitly free invited pilot on a POSIX shell, run `DND_PILOT_FREE=1 DND_OFFLINE=1 npm start`.
+
+`DND_PORT` changes the port. `DND_DATA_DIR` selects a private persistent save directory. Keep it outside the public web root and use one server process per database. The [working-copy backup](docs/checkpoints/reedwake-backup.md) protects development edits. Use [storage operations](docs/reconstruction/operations.md) for player saves.
 
 ## Implemented play
 
@@ -37,11 +45,13 @@ DND_PILOT_FREE=1 DND_OFFLINE=1 npm start
 | AI narration | Optional descriptions over public authored facts; no authority over mechanics. Bounded requests reserve durable campaign quota before provider work, reject stale output and use authored bilingual fallback offline. |
 | Pilot payments | Optional host-funded Stripe Checkout for one resumable run; invited friends share access. Signed webhooks verify canonical payment details; duplicate delivery, refunds and disputes have durable handling. No redirect or test flag creates a paid grant. |
 | Pilot evidence | Explicit analytics consent, observed same-party return sessions, operator evidence/invoice workflows, privacy retention and gates calculated from stored facts. Unknown costs or observations stay unknown. |
-| Art | Licensed source atlas, original environments/creatures/icons and a labeled generated static illustration, with a source manifest and reproducible reference scenes. Human art acceptance remains open. |
+| Art and audio | Six animated miniatures and matching portraits, a live 3D crossing, two alternative board styles, a software renderer and an opt-in score with river, campfire and action sounds. Human visual review remains open. |
 
 ## Optional model configuration
 
 Without a provider key, the campaign remains playable using authored bilingual narration. Copy `config.example.json` to the ignored local `config.json`, or configure the existing OpenAI-compatible adapter with `DND_LLM_BASE_URL`, `DND_LLM_KEY` and `DND_LLM_MODEL`. `DND_OFFLINE=1` disables provider use. Credentials stay on the server; private player objectives are not included in campaign narration prompts.
+
+With `DND_NPC_DIALOGUE=1` an online saved campaign may ask the configured provider to select a valid authored line for Oru or Tavi. The initial response is immediate. Only a valid choice for the current exchange may update it, with at most one request per speaker and two per campaign. Private goals, free-form player prompts and rules changes are outside the selector. `DND_OFFLINE=1` takes precedence.
 
 Measured tokens do not establish invoiced money. Uncertain charges after a timeout or crash retain a conservative budget until reconciled against evidence. Read the [pilot runbook](docs/reconstruction/pilot-runbook.md) before enabling merchant credentials, model spending or participant analytics.
 
@@ -56,12 +66,15 @@ npm run auth
 node tools/security-test.mjs
 npm run test:browser            # retained prototype/browser lifecycle regressions
 npm run test:campaign-browser   # current original campaign browser journey
+npm run test:showcase           # solo to camp, replay, sound, styles, recovery and worker privacy
 npm run test:art-lab            # four live renderers over one temporary rules-engine scenario
 node tools/ci-gate/selftest.mjs
 ```
 
 Browser tools require Playwright Chromium (`npx playwright install chromium`) or their documented local Chromium override. They retain screenshots and failure traces under `test-results/`. Use isolated `DND_DATA_DIR` values for manual server tests. Automated tactical victories do not establish encounter balance, human usability, pacing, demand or an acceptable art direction.
 
+- [Developer checkpoints and recovery](docs/checkpoints/reedwake-backup.md)
+- [Live 3D rendering](docs/design/diorama-runtime.md)
 - [Reconstruction plan](docs/plans/reconstruction-plan.md)
 - [Current implementation and verification status](docs/reconstruction/implementation-status.md)
 - [Rules scope and attribution](docs/reconstruction/rules-conformance.md)
