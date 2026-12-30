@@ -108,12 +108,12 @@ function banks(kit,root,game,wet,padding) {
 // per tint. Their order keeps water behind the bridge deck even at grazing
 // angles. Houses, actors, boats and trees still use normal 3D depth sorting.
 function paperTerrain(kit,root,game,low,cutaways,wet) {
-  const {THREE:T,own,bright,part,group,box,stone,halo}=kit;
+  const {THREE:T,own,bright,part,group,box,stone,cone,halo}=kit;
   const {rows,width,height}=game.map;
   const camp=game.map.camp?.position || game.map.camp;
   const crossing=game.episode.id==='crossing-light';
   const rng=randomStream(4127), choose=list=>list[Math.floor(rng()*list.length)];
-  const layers=new Map();
+  const layers=new Map(), rockSides=-32;
   function ink(order,color,a,b,c,d) {
     const key=order+color;
     if(!layers.has(key))layers.set(key,{order,color,points:[]});
@@ -130,10 +130,11 @@ function paperTerrain(kit,root,game,low,cutaways,wet) {
     const tone=choose(rock);
     const corners=[[x-.55,z-.22],[x-.19,z+.5],[x+.54,z+.25],[x+.31,z-.52]];
     const foot=corners.map(([u,v])=>[u,0,v]);
-    const top=corners.map(([u,v])=>[(u+x)*.5,h,(v+z)*.5]);
+    const scale=.39+rng()*.36;
+    const top=corners.map(([u,v])=>[x+(u-x)*scale,h,z+(v-z)*scale]);
     for(let i=0;i<4;i++) {
       const j=(i+1)%4;
-      ink(-32,i%2?tone:'#4a485b',foot[i],foot[j],top[j],top[i]);
+      ink(rockSides,i%2?tone:'#4a485b',foot[i],foot[j],top[j],top[i]);
     }
     ink(-29,choose(['#425748','#546450','#6c6373']),...top);
   }
@@ -158,10 +159,11 @@ function paperTerrain(kit,root,game,low,cutaways,wet) {
         ink(-38,'#2b3f52',[x,y,z-r],[x,y,z+r],[x,y+h*.53,z]);
       }
     }
-    for(let i=0;i<23;i++) {
-      const x=-8+i*2.3, h=1.35+rng()*1.63, z=-9-rng()*7;
+    // The far peaks sit beyond the overhead map's widest orbit.
+    for(let i=0;i<25;i++) {
+      const x=-33+i*5.7, h=1.01+rng()*3.7, z=-59-rng()*9;
       const tint=choose(['#635477','#5c5375','#7c607c']);
-      ink(-130,tint,[x-6,-2,z],[x-.61,h,z-.3],[x+1.75,h*.82,z],[x+5.9,-2,z]);
+      ink(-130,tint,[x-14,-9,z],[x-1.7,h,z-1],[x+4.6,h*.72,z],[x+14,-9,z]);
     }
   }
   for(let z=-margin;z<height+margin;z++)for(let x=-margin;x<width+margin;x++) {
@@ -224,12 +226,14 @@ function paperTerrain(kit,root,game,low,cutaways,wet) {
   for(const {order,color,points} of layers.values()) {
     const geo=own(new T.BufferGeometry());
     geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
-    const mat=own(new T.MeshBasicMaterial({color,side:order===-32?T.FrontSide:T.DoubleSide}));
+    const mat=own(new T.MeshBasicMaterial({color,side:order===rockSides?T.FrontSide:T.DoubleSide}));
     part(root,geo,mat,0,0,0).renderOrder=order+(offset++/1000);
   }
   if(!crossing)return;
-  const fire=new T.PointLight('#ff9643',2.2,3.5);
-  fire.position.set(camp.x+.5,.61,camp.y+.5);root.add(fire);
+  if(camp) {
+    const fire=new T.PointLight('#ff9643',2.2,3.5);
+    fire.position.set(camp.x+.5,.61,camp.y+.5);root.add(fire);
+  }
 
   function cottage(x,z,size,angle) {
     const home=group(root,x,0,z);home.scale.setScalar(size);home.rotation.y=angle;
@@ -263,7 +267,16 @@ function paperTerrain(kit,root,game,low,cutaways,wet) {
   box(tent,bright('#ffd689'),0,1.187,1,.213,.323,.206);
   halo(tent,0,1.21,1.12,2.56,'#ff9d35',.88);
   cutaways.push({node:tent,radius:1.64,height:1.63});
-
+  for(const [x,z,side] of [[8.04,8.91,-1],[12.19,4.58,1]]) {
+    const post=group(root,x,0,z);
+    box(post,'#613c38',0,.9,0,.108,1.8,.108);
+    box(post,'#613c38',.24*side,1.69,0,.83,.1,.094);
+    box(post,'#97663d',.5*side,1.523,0,.042,.27,.042);
+    box(post,bright('#ffdb7d'),.5*side,1.226,0,.23,.32,.229);
+    cone(post,'#303449',.5*side,1.465,0,.236,.173);
+    halo(post,.5*side,1.239,0,2.29,'#ff8a36',.83);
+    cutaways.push({node:post,radius:.87,height:1.86});
+  }
 }
 
 export function landscape(kit,root,game,low,cutaways) {
