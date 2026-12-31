@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const source = 'codex/lantern-road-v3-reedwake';
-export const recovery = 'codex/lantern-road-v3-recovery';
+export const source = 'codex/lantern-road-v4-beyond-reedwake';
+export const recovery = 'codex/lantern-road-v4-recovery';
 const remoteRef = 'refs/heads/' + recovery;
-const localRef = 'refs/reedwake/last';
-const baseRef = 'refs/reedwake/published';
+const localRef = 'refs/lantern-road-v4/last';
+const baseRef = 'refs/lantern-road-v4/published';
 const sources = [
   /^(?:README\.md|package(?:-lock)?\.json)$/,
   /^public\/(?:sw\.js|(?:campaign|art-lab)\.html|css\/(?:campaign|art-lab)\.css)$/,
@@ -66,7 +66,7 @@ export function checkpoint(cwd, { publish = true } = {}) {
   if (publish && base !== head) {
     checkRemote(root);
     const published = git(root,['ls-remote','--refs','origin','refs/heads/'+source]).split('\t')[0];
-    if (!published) throw new Error('No published v3 branch found.');
+    if (!published) throw new Error('No published v4 branch found.');
     git(root,['merge-base','--is-ancestor',published,head]);
     git(root,['update-ref',baseRef,published]);
     base=published;
