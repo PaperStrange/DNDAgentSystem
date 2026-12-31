@@ -91,9 +91,9 @@ function villager(kit, figure, id) {
       break;
     case 'p1-rafter':
       head.oval(coat,0,.16,-.046,.318,.205,.28);
-      head.post(trim,0,.112,-.027,.318,.086,.31);
+      head.post(trim,0,.122,-.019,.312,.082,.356);
       body.box(trim,-.177,.574,.123,.104,.29,.081,0,0,-.21);
-      head.box(ivory,0,.136,.235,.076,.072,.024,0,0,.78);
+      head.box(ivory,0,.126,.28,.076,.072,.024,0,0,.78);
       pole();
       hand.gem('#4597a3',.066,.349,.195,.119,.24,.065,0,-.5);
       hand.box(ivory,.056,.346,.249,.024,.29,.013,0,-.5);
@@ -121,7 +121,8 @@ function villager(kit, figure, id) {
     case 'p2-gardener':
       // Scalloped rain hood and a watering can.
       head.oval(trim,0,.094,-.103,.319,.258,.281);
-      head.oval('#ffe077',0,.143,.072,.317,.054,.211);
+      head.post('#ffe077',0,.151,.041,.318,.056,.317,-.09);
+      head.oval('#ffd571',0,.21,-.031,.263,.14,.254);
       hand.post('#5eb9bc',.056,-.259,.168,.136,.187,.127);
       hand.post(ivory,.056,-.163,.168,.148,.032,.135);
       hand.box('#5eb9bc',.218,-.188,.163,.061,.24,.065,0,0,-.88);
@@ -142,7 +143,7 @@ function villager(kit, figure, id) {
     case 'p3-skykeeper':
       head.point(coat,0,.301,-.068,.326,.428,.323,-.31);
       head.post(trim,0,.155,-.023,.296,.069,.274,-.24);
-      head.shine(ivory,0,.194,.232,.058,.101,.038);
+      head.shine(ivory,0,.182,.298,.058,.092,.046);
       for(const s of sides) {
         body.oval('#35629e',s*.139,.432,-.114,.179,.321,.151,-.286,0,s*.133);
         body.gem(gold,s*.091,.274,.181,.025,.063,.033);
@@ -165,9 +166,9 @@ function villager(kit, figure, id) {
       head.box(gold,0,.164,.176,.112,.114,.048,0,0,.785);
       for (const s of sides) body.gem(trim,s*.148,.432,-.165,.144,.352,.126,-.29,0,s*.14);
       pole();
-      hand.box(brass,.064,.232,.205,.182,.296,.151);
+      hand.box(brass,.064,.232,.205,.14,.282,.093);
       hand.glow('#ffdb74',.064,.232,.212,.125,.132,.123);
-      hand.point(dark,.064,.424,.21,.136,.123,.135);
+      hand.point(dark,.064,.415,.21,.136,.123,.135);
       kit.halo(hand.node,.064,.226,.265,.92,'#ffb246',.75);
       break;
   }

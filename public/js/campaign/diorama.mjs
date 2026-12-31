@@ -1,3 +1,4 @@
+import { skyColors } from './provinces.mjs';
 import { reedwakePreview } from '../../shared/reedwake.mjs';
 import { newMoments, mooring } from './moments.mjs';
 import { viewCamera } from './view-camera.mjs';
@@ -75,7 +76,7 @@ export function dioramaMap(initialGame, initialOptions={}) {
     status.hidden=!!(readyState&&!software&&!error);
     status.textContent=error?(zh?'无法启动 3D，正在切换画风…':'3D unavailable. Switching view…'):
       software?(compact?(zh?'软件3D':'Software 3D'):(zh?'软件3D · 简化光照':'Software 3D · simplified lighting')):
-      (zh?'正在点亮渡口…':'Lighting the crossing…');
+      (zh?'正在点亮灯火…':'Lighting the lanterns…');
   }
   note();
   const diagnostics=()=>({
@@ -84,6 +85,7 @@ export function dioramaMap(initialGame, initialOptions={}) {
     turnActorId:game.turn?.actorId||null, webglVersion:renderer?.getContext?.()?.getParameter?.(T?renderer.getContext().VERSION:0)||null,
     camera:rig?.state(), quality, lowPower, drawCalls:renderer?.info?.render?.calls, triangles:renderer?.info?.render?.triangles,
     cache:stage?.cache?.diagnostics(),
+    province:stage?.landing.province?.diagnostics(), landmarks:stage?.landing.landmarks?.diagnostics(),
     actors:stage?.cast.positions()||[], crossing:stage?.landing.diagnostics(), models:stage?.cast.diagnostics(),
   });
   function describe(p) {
@@ -103,22 +105,23 @@ export function dioramaMap(initialGame, initialOptions={}) {
     const kit=sculpt(T,software,lowPower), scene=new T.Scene(), targets=[], animations=[];
     const low=woodcuts(kit,animations,targets,SvgObject);
     if (software && low.halo) kit.halo=low.halo;
-    const sun=new T.DirectionalLight('#ffba79',software?.88:1.72);
+    const lights=skyColors(game.episode.id);
+    const sun=new T.DirectionalLight(lights.sun,software?.88:1.72);
     const middle=game.map.width/2, front=game.map.height/2;
     sun.position.set(middle+7.4,13,front-10.81);
     sun.target.position.set(middle,0,front);
     if (!software) {
-      scene.fog=new T.Fog('#736791',16,42);
+      scene.fog=new T.Fog(lights.mist,16,42);
       sun.castShadow=true;
       const size=lowPower?512:1024;
       sun.shadow.mapSize.set(size,size);
       Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:.2,far:49});
       sun.shadow.normalBias=.021;sun.shadow.bias=-.0003;
       sun.shadow.camera.updateProjectionMatrix();
-      scene.add(new T.HemisphereLight('#a8bdff','#a96c7b',1.09));
-      const fill=new T.DirectionalLight('#98b7ff',.92);fill.position.set(-5,7,8);scene.add(fill);
+      scene.add(new T.HemisphereLight(lights.sky,lights.bounce,1.09));
+      const fill=new T.DirectionalLight(lights.fill,.92);fill.position.set(-5,7,8);scene.add(fill);
     } else {
-      scene.background=new T.Color('#22384e');
+      scene.background=new T.Color(lights.background);
       scene.add(new T.AmbientLight('#dae2ff',.85));
     }
     scene.add(sun,sun.target);

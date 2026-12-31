@@ -17,7 +17,7 @@ export function landmarkState(game) {
     case 'sky-seed-vigil':
       return { ...common, pattern: game.decisions?.['road-pattern'] ?? null,
         lanterns: terraces.filter(side => visited('p3-' + side + '-light')), cradles: done('p3-cradles'),
-        chestOpen: !!game.chronicle?.some(e => e.key === 'challenge.complete' &&
+        chestOpen: !!game.chronicle?.some(e => !e.privateTo && e.key === 'challenge.complete' &&
           e.args?.targetId === 'p3-rescue-cradle' && e.args.checkId === 'release-latch' && e.args.passed),
         seeds: exitReady };
     default: return common;
@@ -30,8 +30,9 @@ const blue = '#224762', green = '#258276', red = '#c24940', pearl = '#ffdfa0';
 
 export function createLandmarks(kit, root, game, targets) {
   const { group, batch, bright, box, cylinder, strut, mesh, shadow, halo, pack, software } = kit;
+  const unlit = kit.material(blue), dulled = kit.material(bronze);
   const honey = bright('#fff1a1'), ice = bright('#8bf3ff');
-  const motions = [];
+  const motions = [], sites = [];
   let state;
   // Hinge angles follow the last rendered pose, including when a second
   // snapshot arrives during the motion. A restore settles in one frame.
@@ -52,6 +53,7 @@ export function createLandmarks(kit, root, game, targets) {
     const base = group(root, p.x + .5, game.map.rows[p.y][p.x] === '=' ? .08 : 0, p.y + .5);
     base.userData = { cell: { ...p }, entityId: id };
     targets.push(base);
+    sites.push(base);
     shadow(base, 0, 0, 1.3, 1.1);
     base.rotation.y = -.35;
     return base;
@@ -59,7 +61,7 @@ export function createLandmarks(kit, root, game, targets) {
 
   // Two living halves are pinned at the deck, then fold out to its edges.
   function braid(base) {
-    base.rotation.y = pi / 2;
+    base.rotation.y = -1.2;
     for (const side of sides) {
       const knot = group(base, side * .34, .06, 0);
       const b = batch(knot);
@@ -71,7 +73,10 @@ export function createLandmarks(kit, root, game, targets) {
         if (j % 3 === 1) b.stamp('crown', '#8ca640', x, y + .083, .12, .13, .052, .08, 0, 0, side * -.59);
       }
       b.stamp('post', cedar, 0, .23, 0, .087, .51, .087);
-      b.stamp('box', gold, -.15 * side, .78, .17, .28, .115, .097, 0, 0, side * .31);
+      for (const offset of sides) {
+        b.stamp('box', gold, -.15*side, .73, .16*offset, .28,.115,.097,0,0,side*.31);
+        b.stamp('box', pearl, 0,.29,.073*offset,.18,.062,.066,0,0,-side*.22);
+      }
       b.flush();
       hinge(s => s.untangled, f => { knot.rotation.z = -side * f * 1.39; });
     }
@@ -94,6 +99,10 @@ export function createLandmarks(kit, root, game, targets) {
         const px = .37*x + .311*Math.cos(t), pz = .37*z + .302*Math.sin(t);
         b.stamp('flower', j % 2 ? red : gold, px, y-.14, pz, .081, .105, .081);
         jewels.stamp('flower', '#fff4a0', px, y-.21, pz, .054,.081,.054);
+        if (!software) {
+          b.stamp('crown', j%2 ? '#8db637' : '#efb651', px, y+.119, pz, .173,.092,.12,.19,t,.53);
+          b.stamp('crown', j%2 ? '#bfbf42' : '#ffda77', px+.032, y+.163, pz-.064, .071,.102,.083,-.18,t,-.33);
+        }
       }
     }
     b.stamp('box', gold, .06, .48, .22, .39, .24, .056, -.27);
@@ -103,12 +112,14 @@ export function createLandmarks(kit, root, game, targets) {
   }
 
   function mast(base) {
+    // Present the lamp west of the post, clear of the exit directly south.
+    base.rotation.y += pi;
     const frame = group(base);
     cylinder(frame, cedar, -.29, .94, 0, .057, .098, 1.86);
     box(frame, cedar, 0, 1.8, 0, .97, .094, .11);
     for (const y of [.14,.21,1.67,1.89]) cylinder(frame, gold, -.29, y, 0, .1, .1, .05);
     strut(frame, bronze, [-.28,1.38,0],[.1,1.8,0],.037);
-    strut(frame, gold, [.17,.35,0],[.17,1.8,0],.013);
+    const rope = cylinder(base, gold, .17,1.35,0,.013,.013,.9,5);
     pack(frame);
     const cage = group(base, .17, .47);
     const light = cylinder(cage, blue, 0, 0, 0, .184, .16, .4, 6);
@@ -129,8 +140,10 @@ export function createLandmarks(kit, root, game, targets) {
     pack(moorings);
     hinge(s => s.lit, (f, t) => {
       cage.position.y = .46 + .89 * f;
+      rope.scale.y = 1.8 - (cage.position.y + .345);
+      rope.position.y = 1.8 - rope.scale.y * .5;
       fire.visible = state.lit;
-      light.material = state.lit ? honey : kit.material(blue);
+      light.material = state.lit ? honey : unlit;
       flags.visible = state.route === 'seasonal';
       flags.rotation.z = .35 + .12 * Math.sin(t * 2.7);
       moorings.visible = state.route === 'moorings';
@@ -161,14 +174,16 @@ export function createLandmarks(kit, root, game, targets) {
       cylinder(beaters, green, .214*side,-.476,.294,.086,.086,.139).rotation.x = pi/2;
     }
     pack(beaters);
-    const lever = group(base, .4, .51, .197);
+    const lever = group(base, .506, .51, .197);
     box(lever, bronze, 0,.231,0, .057,.46,.059);
-    box(lever, red, 0,.45,0,.092,.14,.092);
+    const handle = box(lever, red, 0,.45,0,.107,.174,.107);
+    const active = handle.material;
     hinge(s => s.silenced, (f, t) => {
       // Three short notes, one long rest, matching Pell's clue.
       const beat = (t * 2.25) % 6;
       beaters.rotation.x = -(1 - f) * (beat < 3 ? .27 * Math.sin(pi * beat) ** 2 : 0) - .81 * f;
-      lever.rotation.x = -.93 * (1 - f);
+      lever.rotation.z = -.84 * (1 - f);
+      handle.material = state.silenced ? ice : active;
     });
   }
 
@@ -180,6 +195,11 @@ export function createLandmarks(kit, root, game, targets) {
     const stop = cylinder(fixture, bronze, 0,.339,.19,.164,.164,.304);
     stop.rotation.x = pi / 2;
     cylinder(fixture, plum, 0,.339,.345,.105,.105,.023).rotation.x = pi / 2;
+    for (const side of sides) {
+      strut(fixture, bronze, [side*.38,.257,0],[side*.38,.463,0],.063);
+      strut(fixture, bronze, [side*.38,.463,0],[side*.13,.463,0],.064);
+      cylinder(fixture, gold,side*.38,.335,0,.091,.091,.059);
+    }
     pack(fixture);
     const handles = group(base, 0,.7,0);
     cylinder(handles, gold, 0,-.136,0,.046,.046,.29);
@@ -305,7 +325,7 @@ export function createLandmarks(kit, root, game, targets) {
       light.visible = state.lanterns.includes(side);
       necklace.visible = state.pattern === 'many-lights';
       const shelter = light.visible && state.pattern === 'warm-hearths';
-      bud.material = light.visible ? honey : kit.material(blue);
+      bud.material = light.visible ? honey : unlit;
       bud.scale.x = bud.scale.z = shelter ? .303 : .197;
       light.scale.setScalar(shelter ? 1.45 : 1);
       bud.position.y = .026 + f*(.068 + .033*Math.sin(t*2.43));
@@ -394,7 +414,7 @@ export function createLandmarks(kit, root, game, targets) {
     pack(flare);
     hinge(s => s.exitReady, (f,t) => {
       flare.visible = state.exitReady;
-      needle.material = state.exitReady ? honey : kit.material(bronze);
+      needle.material = state.exitReady ? honey : dulled;
       beacon.position.y = .86 + f*(.194+.059*Math.sin(t*2.9));
     });
   }
@@ -416,7 +436,13 @@ export function createLandmarks(kit, root, game, targets) {
   if (game.map.exit) signpost(mount('exit', game.map.exit.position || game.map.exit));
   if (game.episode.id === 'sky-seed-vigil') seedFlight(game.map.camp?.position || game.map.camp);
 
-  function tick(time, dt, still) {
+  // The Three.js raycaster otherwise tests descendants of hidden groups,
+  // including flags not chosen by the players and the unlit exit's arrow.
+  for (const site of sites) site.traverse(node => {
+    if (node.isGroup) node.raycast = () => node.visible;
+  });
+
+  function tick(time = 0, dt = 0, still = false) {
     for (const move of motions) move(still ? 0 : time, dt, still);
   }
   function sync(next, instant = false) {

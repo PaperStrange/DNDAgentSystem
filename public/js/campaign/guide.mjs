@@ -96,7 +96,7 @@ export function guide(kit,scene,surface,project,reachable) {
       if(p)obj.position.set(p.x+.5,ground(p),p.y+.5);
     };
     put(focus,current?.position);put(hero,current?.position);put(cursor,selection);
-    const exit={id:'exit',name:opts.locale==='zh-CN'?'渡口':'Landing',position:game.map.exit?.position||game.map.exit};
+    const exit={id:'exit',name:game.episode.index?{en:'Road marker','zh-CN':'路标'}:{en:'Landing','zh-CN':'渡口'},position:game.map.exit?.position||game.map.exit};
     const finished=game.objectives.length && game.objectives.every(o=>o.complete);
     const entries=[...game.npcs,...game.interactables,exit,...game.actors];
     put(target,entries.find(a=>a.id===selectionId && a.id!==chosen)?.position);

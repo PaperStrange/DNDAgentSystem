@@ -1,3 +1,5 @@
+import { buildProvince } from './provinces.mjs';
+import { createLandmarks } from './landmarks.mjs';
 import { crossingState, mooring } from './moments.mjs';
 import { estuary } from './estuary.mjs';
 import { landscape } from './landscape.mjs';
@@ -14,7 +16,7 @@ export function createLanding(kit,scene,game,low,animations,targets) {
   const {rows,width,height}=game.map;
   const crossing=game.episode.id==='crossing-light', wide=crossing&&game.contentRevision>=2;
   const root=group(scene), cutaways=[], sparks=[], flames=[], sparksRoot=group(root);
-  const river=estuary(kit,root,-.211);
+  const river=estuary(kit,root,-.211,game.episode.id);
   const scenery=group(root), props=group(scenery);
   const wick=bright('#ffce66'), candle=bright('#fff1a8'), orange=bright('#ff8124');
   const camp=game.map.camp?.position||game.map.camp, exit=game.map.exit?.position||game.map.exit;
@@ -268,10 +270,14 @@ export function createLanding(kit,scene,game,low,animations,targets) {
     crate(g,-.072,.197,-.468,.351);
     pack(g);return g;
   }
-  landscape(kit,scenery,game,low,cutaways);
-  for(let z=0;z<height;z++) for(let x=0;x<width;x++)if(rows[z][x]==='=' && rows[z][x-1]!=='=') {
-    let length=1;while(rows[z][x+length]==='=')length++;
-    bridge(x,z+.5,length);
+  const province=crossing?null:buildProvince(kit,scenery,root,game,cutaways);
+  const landmarks=crossing?null:createLandmarks(kit,root,game,targets);
+  if(crossing) {
+    landscape(kit,scenery,game,low,cutaways);
+    for(let z=0;z<height;z++) for(let x=0;x<width;x++)if(rows[z][x]==='=' && rows[z][x-1]!=='=') {
+      let length=1;while(rows[z][x+length]==='=')length++;
+      bridge(x,z+.5,length);
+    }
   }
   if(camp)makeFire(camp.x+.5,camp.y+.5);
   if(crossing) {
@@ -315,13 +321,12 @@ export function createLanding(kit,scene,game,low,animations,targets) {
     lampshade(canopy,0,.72,-.866,.69);
     pack(canopy);
     openJar=oilJar(false);lockedJar=oilJar(true);
-  } else {
-    for(const item of game.interactables||[])low.prop(root,item.art,item.position,item);
-    if(exit)low.prop(root,'beacon',exit,{id:'exit',position:exit});
   }
   pack(props);
   const near = new T.Vector3(), far = new T.Vector3();
   function sync(next,instant=false) {
+    province?.sync(next);
+    landmarks?.sync(next,instant);
     const state=crossingState(next);
     if(skiff) {
       ferryMoving=!!(state.ferry && !last?.ferry && !instant) || (ferryMoving && state.ferry && !instant);
@@ -337,6 +342,8 @@ export function createLanding(kit,scene,game,low,animations,targets) {
   }
   function tick(camera,time,dt,still,heroes,cinematic) {
     const t=still?0:time;
+    province?.tick(t);
+    landmarks?.tick(t,dt,still);
     if(skiff) {
       if(still || !last.ferry)ferryTime=last.ferry?1:0;
       if(ferryMoving)ferryTime=Math.min(1,ferryTime+dt*.39);
@@ -387,5 +394,5 @@ export function createLanding(kit,scene,game,low,animations,targets) {
   }
   const farPoint = new T.Vector3();
   const visibility=()=> (last?.beacon?'1':'0') + cutaways.map(({node})=>node.visible?'1':'0').join('');
-  return { sync,tick,scenery,visibility,diagnostics:() => ({...last,ferryProgress:ferryTime,beaconTurn}) };
+  return { sync,tick,scenery,visibility,province,landmarks,diagnostics:() => ({...last,ferryProgress:ferryTime,beaconTurn}) };
 }
