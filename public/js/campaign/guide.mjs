@@ -1,5 +1,9 @@
 // A transparent ribbon outlines the area in reach. Open corners keep terrain
 // legible. Symbols distinguish people, story objects and opponents by shape.
+const markerHeight = {
+  'p0-lamp':2.86,'p1-marking-post':2.13,'p1-memory-tree':2.25,'p2-night-window':1.91,
+  'p3-west-light':1.89,'p3-middle-light':1.89,'p3-east-light':1.89,
+};
 const label = (text,lang) => typeof text === 'string' ? text : text?.[lang] || text?.en;
 export function guide(kit,scene,surface,project,reachable) {
   const { THREE:T,software,group,bright,part,geometry,own }=kit;
@@ -107,10 +111,10 @@ export function guide(kit,scene,surface,project,reachable) {
       if(item.kind==='player') {
         if(item.downed || selected || item.hp<item.maxHp)mark(item,item.hp+'/'+item.maxHp,1.63,item.downed,selected);
       } else if(item.kind==='monster')mark(item,'◆ '+item.hp,1.02,true,selected);
-      else if(item===exit) {if(selected || finished)mark(item,'➤',2.48,false,selected);}
+      else if(item===exit) {if(selected || finished)mark(item,'➤',game.episode.index?1.86:2.48,false,selected);}
       else if(!item.resolved || selected) {
         const npc=game.npcs.includes(item);
-        mark(item,npc?'…':'✦',npc?1.63:item.id==='p0-lamp'?2.86:1.26,false,selected);
+        mark(item,npc?'…':'✦',npc?1.63:markerHeight[item.id]||1.26,false,selected);
       }
     }
   }

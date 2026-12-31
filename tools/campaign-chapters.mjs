@@ -91,7 +91,9 @@ async function openCheckpoint(browser, chapter, phase, mode) {
     const journey=await createBrowserJourney([page]);
     await shot('play');
     if(phase==='start'){
-      assert.equal(first.models.travelers.length,9);
+      const state=await journey.view();
+      const inhabitants=[...state.npcs,...state.actors.filter(a=>a.kind==='monster'&&!a.dead)];
+      assert.deepEqual(first.models.travelers.map(a=>a.id).sort(),inhabitants.map(a=>a.id).sort());
       await journey.act(page,{type:'move',x:2,y:12});
       await ready();
       assert.deepEqual((await journey.view()).me.position,{x:2,y:12});

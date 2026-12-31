@@ -144,7 +144,7 @@ export function dioramaMap(initialGame, initialOptions={}) {
       const landing=mooring(game.map.rows,true);
       if(landing)rig.center({x:landing.x+Math.min(2.6,w/520),y:landing.y-Math.min(2.4,h/375)});
     }
-    stage.landing.sync(game,reset || still || (!arrival && !stage.landing.diagnostics().ferry && game.objectives?.every(o=>o.complete)));
+    stage.landing.sync(game,reset || still || (game.episode.id==='crossing-light' && !arrival && !stage.landing.diagnostics().ferry && game.objectives?.every(o=>o.complete)));
     stage.cast.sync(game,options,events,reset,still);
     stage.guide.sync(game,options,cursor,targetId);
     if(!software)renderer.shadowMap.needsUpdate=true;

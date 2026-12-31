@@ -32,6 +32,7 @@
     "typecheck": "tsc -p tsconfig.campaign.json",
     "test:campaign-browser": "node tools/campaign-ui-smoke.mjs",
     "test:art-lab": "node tools/art-lab-smoke.mjs",
+    "test:chapters": "node tools/campaign-chapters.mjs",
     "test:showcase": "node tools/showcase-smoke.mjs",
     "sim:campaign": "node tools/campaign-sim.mjs"
   },
