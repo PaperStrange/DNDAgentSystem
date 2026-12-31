@@ -851,18 +851,22 @@ export function mountCampaignApp(root, net = new Net()) {
         goals.appendChild(row);
       } else {
         const row = el('div', 'objective-item' + (objective.complete ? ' complete' : ''));
-        row.append(glyph(objective.complete ? 'check' : 'lantern'), el('span', '', label)); goals.appendChild(row);
+        row.append(glyph(objective.complete ? 'check' : 'lantern'), el('span', '', label));
+        if (objective.complete) row.appendChild(el('span', 'visually-hidden', t('completed')));
+        goals.appendChild(row);
       }
     }
     panel.replaceChildren(goals);
     if (readyForExit(current)) panel.appendChild(button(t('showExit'), () => showTarget(exitTarget()), { className: 'primary wide', icon: 'arrow', key: 'locate-exit' }));
     else panel.appendChild(el('p', 'muted', t('objectiveTip')));
     // A party member may finish a goal or move a foe with this sheet open.
+    dialog.scrollTop = scroll;
     if (focus) {
       const same = [...panel.querySelectorAll('[data-focus]')].find(button => button.dataset.focus === focus);
-      (same || panel.querySelector('[aria-current],button') || dialog.querySelector('.dialog-close')).focus({ preventScroll: true });
+      const active = same || panel.querySelector('[aria-current]') || panel.querySelector('button') || dialog.querySelector('.dialog-close');
+      active.focus({ preventScroll: true });
+      active.scrollIntoView({ block: 'nearest' });
     }
-    dialog.scrollTop = scroll;
   }
   function clearFeedback() {
     clearTimeout(replyTimer); clearTimeout(eventTimer); replyId = null; lastEvent = null;

@@ -37,6 +37,7 @@ function villager(kit, figure, id) {
   const hand = joint(kit,figure,.209,.655,.024);
   const detail = !kit.software;
   const robe = ['p1-seedkeeper','p2-clockkeeper','p3-skykeeper'].includes(id);
+  const hairTied = id==='p1-rafter' || id==='p2-gardener';
   // Split boots, a flared coat with a contrasting hem, mantle and belt.
   for (const s of sides) {
     body.post(leather,s*.106,.176,0,.068,.289,.073);
@@ -61,8 +62,8 @@ function villager(kit, figure, id) {
   head.oval(hair,0,.039,-.079,.28,.285,.24);
   kit.sphere(head.node,skin,0,-.014,.056,.231,[1,.99,.9]);
   for (const s of sides) {
-    head.oval(hair,s*.194,.071,.087,.073,.162,.107,0,0,s*.27);
-    head.oval(hair,s*.066,.144,.173,.109,.082,.051,0,0,-.4);
+    head.oval(hair,s*.194,hairTied?.01:.071,.087,.073,hairTied?.102:.162,.107,0,0,s*.27);
+    if(!hairTied) head.oval(hair,s*.066,.144,.173,.109,.082,.051,0,0,-.4);
     head.glow(ink,s*.084,-.02,.246,.03,.046,.022);
     if (detail) {
       head.glow('#fff9e9',s*.084-.005,-.007,.264,.012,.013,.009);
@@ -93,7 +94,7 @@ function villager(kit, figure, id) {
       head.oval(coat,0,.16,-.046,.318,.205,.28);
       head.post(trim,0,.122,-.019,.312,.082,.356);
       body.box(trim,-.177,.574,.123,.104,.29,.081,0,0,-.21);
-      head.box(ivory,0,.126,.28,.076,.072,.024,0,0,.78);
+      head.box(ivory,0,.126,.31,.076,.072,.024,0,0,.78);
       pole();
       hand.gem('#4597a3',.066,.349,.195,.119,.24,.065,0,-.5);
       hand.box(ivory,.056,.346,.249,.024,.29,.013,0,-.5);
@@ -122,7 +123,8 @@ function villager(kit, figure, id) {
       // Scalloped rain hood and a watering can.
       head.oval(trim,0,.094,-.103,.319,.258,.281);
       head.post('#ffe077',0,.151,.041,.318,.056,.317,-.09);
-      head.oval('#ffd571',0,.21,-.031,.263,.14,.254);
+      head.oval('#ffd571',0,.21,-.031,.286,.158,.287);
+      head.gem(spruce,-.172,.205,.18,.067,.046,.023,0,0,-.346);
       hand.post('#5eb9bc',.056,-.259,.168,.136,.187,.127);
       hand.post(ivory,.056,-.163,.168,.148,.032,.135);
       hand.box('#5eb9bc',.218,-.188,.163,.061,.24,.065,0,0,-.88);
