@@ -1,3 +1,4 @@
+import { banks } from './landscape.mjs';
 import { randomStream } from './sculpt.mjs';
 
 // The time of day follows the story, irrespective of a player's local clock.
@@ -93,8 +94,7 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
     }
   }
   function soil(x,z,blocked) {
-    flat(pick(tile),x,z,1.005,1.005);
-    if(software)return;
+    if(software){ flat(pick(tile),x,z,1.005,1.005);return; }
     for(let i=0;i<(blocked?7:4);i++){
       const a=x+rng()-.5,b=z+rng()-.5;
       trim.stamp('reed',pick(['#609943','#849445','#7d9b53','#425330']),a,.045,b,.046,.075+rng()*.195,.036,.32,rng(),.47);
@@ -122,10 +122,11 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
       }
     }
   }
+  if(orchard && !software)banks(kit,fixed,game,(x,z)=> !rows[z]?.[x] || '~='.includes(rows[z][x]),0);
   for (const cell of cells) {
     const {x:i,z:j,outer,block,bridge}=cell, x=i+.5,z=j+.5;
     if(bridge) { crossing(cell,x,z); continue; }
-    if(!software)shapes.stamp('box',orchard?timber:clock?'#253444':'#343353',x,-.44,z,1,.82,1,0,0,0);
+    if(!software&&!orchard)shapes.stamp('box',clock?'#253444':'#343353',x,-.44,z,1,.82,1,0,0,0);
     if(orchard)soil(x,z,block);else pavement(x,z);
     if(orchard) {
       for(const [dx,dz] of [[0,1],[0,-1],[1,0],[-1,0]]) {
@@ -191,11 +192,15 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
       const a=i*2.4, xx=h*.293*Math.sin(a), zz=h*.243*Math.cos(a), y=h*(.71+rng()*.35);
       const color=pick(foliage);
       b.stamp('post',timber,xx*.48,y*.72,zz*.48,.079,h*.55,.089,Math.cos(a)*.63,0,-Math.sin(a)*.63);
-      b.stamp('crown',color,xx,y,zz,h*.34,h*.289,h*.306,rng(),a,0);
+      b.stamp('crown',color,xx,y,zz,h*.261,h*.22,h*.254,rng(),a,0);
       if(!software)for(let j=0;j<7*grain;j++) {
-        const rad=rng()*.323*h, t=rng()*tau, fruit=j%4===0;
-        const r=fruit?.104:.17+rng()*.143;
-        b.stamp(fruit?'rock':'crown',fruit?'#f5512a':pick(foliage),xx+rad*Math.sin(t),y+(fruit?-.244:.147)*h,zz+rad*Math.cos(t),r,r*.91,r*.92,rng(),t,0);
+        const rad=(.183+rng()*.106)*h, t=rng()*tau, fruit=j%4===0;
+        const r=fruit?.092:.18+rng()*.268, offset=Math.sin(t)*rad;
+        b.stamp(fruit?'rock':'crown',fruit?'#cf3331':pick(foliage),xx+offset,y+(fruit?-.17:rng()*.23-.06)*h,zz+rad*Math.cos(t),r,r*.846,r*.91,rng(),t,0);
+        if(!fruit)for(let k=0;k<3;k++) {
+          const angle=t+k;
+          b.stamp('flower',pick(['#f5cd56','#e9c14c','#fe843a','#ffeb95']),xx+offset+Math.sin(angle)*r,y+h*.171+rng()*.23,zz+rad*Math.cos(t)+Math.cos(angle)*r,.125,.056,.052,.16,angle,.364);
+        }
       }
     }
     b.flush();
@@ -205,12 +210,16 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
   if(orchard) {
     for(const spec of [[5.42,3.23,2.81],[19.33,3.35,3.18],[6.78,13.76,2.57],[19.57,13.61,2.94],
       [.44,6.11,2.45],[7.65,.39,2.93],[15.63,.35,2.92],[24.54,8.91,2.84]])fruitTree(...spec);
-    for(const [x,z] of [[6.57,5],[16.91,5],[6.82,9.09],[17.31,9.06],[11,4.66],[11.99,12.31],[3.82,12.15],[20.94,11.8]])lamp(x,z,1.26);
+    for(const [x,z] of [[6.57,5],[16.91,5],[6.82,9.09],[17.31,9.06],[11,4.66],[11.99,12.31],[4.43,11.94],[20.94,11.8]])lamp(x,z,1.26);
     if(!software) {
       // Separate floating groves outside the landing, each with a lashed hull.
       for(const [x,z] of [[-3,4],[-3,14],[3,-3],[12,-3],[22,-3],[28,12],[28,2],[19,20],[9,20]]) {
         for(let plank=-4;plank<=4;plank++)shapes.stamp('post',timber,x+plank*.354,-.029,z,.198,3.62+rng()*.51,.196,1.57);
-        shapes.stamp('rock','#779254',x,.24,z,1.74,.33,1.83);
+        shapes.stamp('rock','#536c43',x,.188,z,1.74,.33,1.83);
+        for(let i=0;i<48;i++) {
+          const a=i*2.4,r=.73+rng()*.81;
+          trim.stamp('crown',pick(['#597346','#6f8a43','#899941','#697c48']),x+r*Math.cos(a),.34,z+r*Math.sin(a),.294,.186,.327,0,a,0);
+        }
         fruitTree(x,z,2.4+rng()*1.32);
         lamp(x-1.3,z+1.3);
       }
