@@ -249,3 +249,156 @@ export function createLandmarks(kit, root, game, targets) {
       lantern.position.y = .384 + .224 * f;
     });
   }
+
+  function cradle(base) {
+    const bowl = group(base);
+    cylinder(bowl, cedar, 0,.24,0,.441,.292,.373);
+    for (const [y,r] of [[.117,.345],[.416,.458]]) cylinder(bowl, gold,0,y,0,r,r,.049);
+    box(bowl, green,0,.53,0,.563,.256,.372);
+    const lid = group(base,0,.651,-.181);
+    box(lid, green,0,.05,.181,.611,.101,.399);
+    box(lid, gold,0,.046,.38,.107,.138,.033);
+    for (const angle of [0,pi/2]) box(lid, pearl,0,.109,.161,.26,.02,.056).rotation.y = angle;
+    const slings = group(base);
+    for (const side of sides) {
+      strut(bowl, bronze, [side*.342,.315,0],[side*.431,.9,0],.031);
+      const seed = mesh(slings,'OctahedronGeometry',[1,0],honey,side*.371,.714,.153,[.092,.16,.109]);
+      seed.rotation.z = .42 * side;
+      halo(slings,side*.377,.731,.156,.88,'#ffad57');
+    }
+    pack(bowl); pack(lid); pack(slings);
+    hinge(s => s.chestOpen, f => {
+      lid.rotation.x = -1.37 * f;
+      slings.visible = state.cradles;
+    });
+  }
+
+  function blossom(base, side) {
+    const foot = group(base);
+    cylinder(foot, blue,0,.123,0,.313,.42,.246);
+    cylinder(foot, gold,0,.26,0,.32,.32,.048);
+    cylinder(foot, green,0,.52,0,.124,.213,.53);
+    cylinder(foot, bronze,0,.786,0,.26,.126,.16);
+    const arch = group(foot,0,1.119,-.04);
+    ring(arch, gold,0,0,0,.452,.033);
+    const bud = mesh(arch,'OctahedronGeometry',[1,0],blue,0,.025,.089,[.197,.33,.197]);
+    pack(foot);
+    const petals = [], count = software ? 4 : 6;
+    for (let i = 0; i < count; i++) {
+      const hinge = group(base, 0,.77,0);
+      hinge.rotation.y = i * 2 * pi / count;
+      const blade = group(hinge,0,0,.14);
+      mesh(blade,'OctahedronGeometry',[1,0],i%2 ? '#579db0' : '#bba3ec',0,.225,0,[.139,.306,.067]);
+      petals.push(blade);
+    }
+    const light = group(arch,0,.025,.091);
+    halo(light,0,0,0,2.9,'#ff9023',.97);
+    halo(light,0,0,.08,1.51,'#ffe85c',.98);
+    const beads = batch(light, { unlit: true, cast:false });
+    for (let i=0; i<5; i++) {
+      const a = (i-2)*.49;
+      beads.stamp('flower', '#fff7b4', .46*Math.sin(a),.448*Math.cos(a),-.051,.053,.094,.053);
+    }
+    beads.flush();
+    hinge(s => s.lanterns.includes(side), (f,t) => {
+      light.visible = state.lanterns.includes(side);
+      bud.material = light.visible ? honey : kit.material(blue);
+      bud.position.y = .026 + f*(.068 + .033*Math.sin(t*2.43));
+      for (const blade of petals) blade.rotation.x = .176 + f*1.116;
+    });
+  }
+
+  // The two road patterns are marked at each lit terrace and echoed by
+  // either a constellation or clusters of stronger lights above the fire.
+  function seedFlight(camp) {
+    if (!camp) return;
+    const sky = group(root, camp.x+.5, 0, camp.y+.5);
+    const count = software ? 9 : 21;
+    const seeds = [];
+    for (let i = 0; i < count; i++) {
+      const sprout = group(sky);
+      mesh(sprout, 'OctahedronGeometry',[1,0],honey,0,0,0,[.035,.067,.035]);
+      if (!software) {
+        for (const side of sides) {
+          mesh(sprout, 'OctahedronGeometry',[1,0],bright('#ffbe64'),side*.046,.054,0,[.019,.063,.018]).rotation.z = -.75*side;
+        }
+        pack(sprout);
+      }
+      halo(sprout,0,0,0,.724,'#ff982a',.93);
+      seeds.push(sprout);
+    }
+    motions.push(time => {
+      sky.visible = state.seeds;
+      if (!sky.visible) return;
+      const grouped = state.pattern === 'warm-hearths';
+      seeds.forEach((node, i) => {
+        const phase = (i*.618034 + time*.108) % 1;
+        node.visible = !grouped || i < 6;
+        if (!node.visible) return;
+        const x = grouped ? (i%3-1)*1.58 : 4.7*(i/count-.5);
+        node.position.set(x + Math.sin(i*2+phase*4)*.28,1.49+1.77*phase,-.72-.65*Math.cos(i*3)-phase);
+        node.rotation.z = .41 * Math.sin(time+i);
+        node.rotation.y = time*.59 + i*.53;
+        node.scale.setScalar((grouped ? 1.52 : 1) * Math.min(1,phase*8,(1-phase)*8));
+      });
+    });
+  }
+
+  function signpost(base) {
+    const frame = group(base);
+    const orchard = game.episode.id === 'walking-orchard';
+    const sky = game.episode.id === 'sky-seed-vigil';
+    const body = orchard ? cedar : blue;
+    cylinder(frame, body,0,.101,0,.392,.45,.202,8);
+    cylinder(frame, gold,0,.222,0,.384,.384,.045,8);
+    cylinder(frame, body,0,.427,0,.099,.157,.37,6);
+    const head = group(frame, 0,.86,0);
+    head.rotation.x = -.6;
+    if (orchard) {
+      box(head, body,0,0,0,.526,.526,.098).rotation.z = pi/4;
+    } else {
+      ring(head, sky ? '#bca4f1' : gold,0,0,0,.324,.053);
+      if (!sky) cylinder(head, blue,0,0,0,.312,.312,.067).rotation.x = pi/2;
+    }
+    pack(frame);
+    const beacon = group(base,0,.86,.074);
+    beacon.rotation.x = -.6;
+    const needle = mesh(beacon,'OctahedronGeometry',[1,0],bronze,0,0,0,[.147,.23,.137]);
+    const flare = group(beacon);
+    halo(flare,0,0,0,2.68,'#ff9335',.94);
+    for (const side of sides) box(flare,honey,.124*side,.372,0,.286,.059,.088).rotation.z = -.53*side;
+    pack(flare);
+    hinge(s => s.exitReady, (f,t) => {
+      flare.visible = state.exitReady;
+      needle.material = state.exitReady ? honey : kit.material(bronze);
+      beacon.position.y = .86 + f*(.194+.059*Math.sin(t*2.9));
+    });
+  }
+
+  for (const item of game.interactables ?? []) {
+    const base = mount(item.id, item.position);
+    switch (item.art) {
+      case 'root-braid': braid(base); break;
+      case 'orchard': graftingTree(base); break;
+      case 'waypost': mast(base); break;
+      case 'signal-drum': drum(base); break;
+      case 'valve': valve(base); break;
+      case 'night-window': nightWindow(base); break;
+      case 'seed': cradle(base); break;
+      case 'lantern': blossom(base, item.id.split('-')[1]); break;
+      default: box(base, cedar, 0,.31,0,.63,.62,.63);
+    }
+  }
+  if (game.map.exit) signpost(mount('exit', game.map.exit.position || game.map.exit));
+  if (game.episode.id === 'sky-seed-vigil') seedFlight(game.map.camp?.position || game.map.camp);
+
+  function tick(time, dt, still) {
+    for (const move of motions) move(still ? 0 : time, dt, still);
+  }
+  function sync(next, instant = false) {
+    state = landmarkState(next);
+    if (instant) tick(0,0,true);
+  }
+  sync(game, true);
+  return { sync, tick, diagnostics: () => state };
+}

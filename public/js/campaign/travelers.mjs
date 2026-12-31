@@ -169,3 +169,213 @@ function villager(kit, figure, id) {
     hand.node.rotation.z = .061 + wave*.057 + speak*.157;
   };
 }
+
+function knot(kit, figure) {
+  const heart = joint(kit,figure,0,.425), arms = [];
+  heart.oval('#55402e',0,0,0,.329,.304,.266);
+  heart.oval(ink,0,.04,.203,.204,.106,.091);
+  for (const s of sides) {
+    heart.glow('#ffed84',s*.092,.043,.287,.033,.052,.035);
+    heart.post('#90613d',s*.164,.16,.102,.064,.503,.06,0,0,-.31*s);
+    heart.gem('#77bb43',s*.213,.413,.052,.141,.066,.08,0,0,.45*s);
+    heart.gem('#b4bb4c',s*.166,.341,.145,.108,.044,.055,0,0,-.51*s);
+    heart.post(leather,s*.104,-.155,.21,.051,.422,.048,0,0,.99*s);
+    heart.oval('#7b973a',s*.129,.203,-.06,.216,.122,.182);
+    heart.oval('#ec6137',s*.149,.27,.143,.072,.074,.064);
+    const arm = joint(kit,heart.node,s*.249,-.034,-.018);
+    arm.box('#ae7340',s*.078,.076,.037,.084,.27,.092,0,0,-s*.62);
+    for(const dx of [-1,1]) arm.box('#edbb65',s*.146+dx*.038,.198,.072,.032,.15,.03,.35,0,-.47*dx);
+    arm.finish(); arms.push(arm.node);
+    heart.oval(leather,s*.105,-.301,0,.091,.13,.106);
+    heart.oval('#57332d',s*.122,-.368,.041,.107,.055,.145);
+    if (!kit.software) for (let n=0;n<5;n++) {
+      const a=n*pi/5;
+      heart.box('#996031',s*.259*Math.cos(a),.018+.267*Math.sin(a),-.123,.223,.061,.061,0,0,-s*(pi/2-a));
+    }
+  }
+  heart.finish();
+  return ({wave,strike,step})=>{
+    heart.node.rotation.z=.083*wave+.18*step;
+    arms[0].rotation.x=.19*wave+1.4*strike;
+    arms[1].rotation.x=-.19*wave+1.4*strike;
+  };
+}
+
+function beetle(kit, figure) {
+  const body = joint(kit,figure), wings = [], jaws=[];
+  body.oval('#652d22',0,.273,-.066,.344,.215,.363);
+  body.oval('#371729',0,.257,.258,.186,.164,.178);
+  for (const s of sides) {
+    body.glow(ivory,s*.105,.306,.384,.038,.049,.04);
+    body.box(brass,s*.151,.396,.307,.032,.257,.033,.521,0,-s*.643);
+    body.oval(gold,s*.223,.496,.361,.05,.05,.05);
+    for (const z of [-.214,0,.214]) {
+      body.box(dark,s*.323,.211,z,.177,.057,.063,0,0,.62*s);
+      body.box('#9a4a24',s*.408,.126,z,.05,.275,.062,0,0,-s*.328);
+    }
+    const wing=joint(kit,body.node,s*.017,.339,-.09);
+    wing.oval('#dd5916',s*.144,.047,0,.195,.223,.354);
+    wing.oval('#ff9a22',s*.142,.093,-.062,.169,.192,.276);
+    wing.glow('#ffe390',s*.083,.246,.044,.038,.029,.096,0,0,-s*.47);
+    if (!kit.software) for(const z of [-.116,.035]) wing.oval('#723520',s*.287,.155,z,.033,.031,.042);
+    wing.finish(); wings.push(wing.node);
+    const jaw=joint(kit,body.node,s*.117,.189,.369);
+    jaw.gem('#ecc27a',0,0,.068,.056,.054,.113,0,-s*.29);
+    jaw.finish(); jaws.push(jaw.node);
+  }
+  body.finish();
+  return ({breath,strike,step})=>{
+    body.node.rotation.z=step*.076;
+    for (const [i,s] of sides.entries()) {
+      wings[i].rotation.z=s*(.099+.098*breath+.28*strike);
+      jaws[i].rotation.y=s*(.43+breath*.135-.87*strike);
+    }
+  };
+}
+
+function measure(kit,figure) {
+  const body=joint(kit,figure), dial=joint(kit,figure,0,.564,.225);
+  kit.cylinder(body.node,brass,0,.562,0,.297,.31,.298,14).rotation.x=pi/2;
+  kit.cylinder(body.node,gold,0,.562,.149,.278,.288,.076,14).rotation.x=pi/2;
+  kit.cylinder(body.node,ivory,0,.562,.186,.227,.227,.025,14).rotation.x=pi/2;
+  for (let i=-4;i<=4;i++) {
+    const a=i*pi/6;
+    body.box(spruce,.186*Math.sin(a),.562+.186*Math.cos(a),.205,.017,i%2?.028:.048,.014,0,0,-a);
+  }
+  dial.gem('#912924',0,.069,0,.025,.137,.021);
+  dial.oval(spruce,0,0,.019,.043,.04,.022);
+  dial.finish();
+  body.post(leather,0,.891,0,.047,.182,.051);
+  body.box(gold,0,.964,0,.36,.056,.058);
+  const arms = [];
+  for (const s of sides) {
+    body.post(spruce,s*.124,.191,0,.065,.317,.086,0,0,s*.199);
+    body.oval(brass,s*.158,.071,.03,.138,.079,.176);
+    body.oval(ivory,s*.181,.963,0,.05,.05,.053);
+    const arm=joint(kit,figure,s*.261,.636,0);
+    arm.box(spruce,s*.103,0,0,.229,.081,.09);
+    arm.box(gold,s*.193,0,0,.128,.177,.139);
+    arm.oval('#fff1a2',s*.193,0,.058,.046,.074,.057);
+    arm.finish(); arms.push(arm.node);
+  }
+  body.finish();
+  return ({wave,strike,step})=>{
+    body.node.rotation.z=step*.093;
+    dial.node.rotation.z=wave*1.31-strike*.59;
+    arms[0].rotation.z=.28*wave+.61*strike;
+    arms[1].rotation.z=.28*wave-.61*strike;
+    for(const arm of arms) arm.position.z=.37*strike;
+  };
+}
+
+function mote(kit,figure) {
+  const cloud=joint(kit,figure,0,.6), drops=[];
+  cloud.oval('#88bcdd',0,.057,-.057,.28,.28,.25);
+  cloud.oval('#385285',0,-.049,.098,.263,.164,.183);
+  cloud.oval('#d6f2ff',-.046,.172,.018,.22,.174,.195);
+  for (const s of sides) {
+    cloud.oval('#6897c8',s*.235,.012,-.006,.202,.189,.207);
+    cloud.oval('#a5def2',s*.229,.081,.055,.153,.137,.144);
+    cloud.glow('#e6fbff',s*.092,-.042,.262,.037,.054,.03);
+  }
+  cloud.finish();
+  for(let i=-1;i<=1;i++) {
+    const drop=joint(kit,figure,i*.19,.28,.048);
+    drop.shine('#87e4ff',0,0,0,.056,.106,.054);
+    drop.finish(); drops.push(drop.node);
+  }
+  kit.halo(cloud.node,0,.004,.041,1.18,'#8de8ff',.43);
+  return ({wave,time,still,strike})=>{
+    cloud.node.position.y=.61+wave*.056+.071*strike;
+    for(let i=0;i<drops.length;i++){
+      const f=(time*1.19+i*.33)%1;
+      drops[i].position.y=still?.211+i*.061:.424-.347*f;
+      drops[i].scale.setScalar(still?1:.25+Math.sin(f*pi)*.88);
+      drops[i].position.z=.057+.3*strike;
+    }
+  };
+}
+
+function ribbon(kit,figure) {
+  const core=joint(kit,figure,0,.56), bands=[];
+  core.gem('#25475e',0,0,0,.212,.262,.211);
+  for (const s of sides) core.glow('#fff6b6',s*.069,.033,.147,.032,.054,.037);
+  core.finish();
+  // Overlapping lengths of torn signal cloth taper at the loose end.
+  for(const s of sides) {
+    const band=joint(kit,core.node);
+    const n=kit.software?10:24;
+    for(let i=0;i<n;i++) {
+      const u=i/(n-1), a=s*pi*(1.35*u-.13), r=.294+.115*u;
+      const x=Math.sin(a)*r, y=s*(.283-.28*u), z=Math.cos(a)*r;
+      band.box(i===n-1?gold:s<0?'#46abba':'#c0efda',x,y,z,1.74/n,.16-.09*u,.036,0,a,-s*.183);
+      if(!kit.software) band.box('#fff2b6',x,y+.059-.046*u,z,1.74/n,.013,.039,0,a,-s*.183);
+    }
+    band.finish(); bands.push(band.node);
+  }
+  kit.halo(core.node,0,0,.201,1.17,'#94fcde',.61);
+  return ({wave,strike,time})=>{
+    core.node.position.y=.555+wave*.077;
+    for (const [i,s] of sides.entries()) {
+      bands[i].rotation.y=s*(time*1.9+strike*1.7);
+      bands[i].rotation.z=s*(.26+.12*wave);
+    }
+  };
+}
+
+function sentinel(kit,figure) {
+  const body=joint(kit,figure), rotor=joint(kit,figure,0,.786,-.144);
+  body.post('#90502d',0,.591,0,.203,.799,.185);
+  body.box(spruce,0,.569,.147,.31,.254,.134);
+  body.box(gold,0,.714,.158,.371,.061,.143);
+  body.post(gold,0,.978,0,.113,.108,.119);
+  body.gem(ivory,0,1.107,0,.088,.143,.082);
+  for (const s of sides) {
+    body.glow('#ffe6a8',s*.078,.606,.211,.036,.057,.022);
+    body.box(leather,s*.123,.181,0,.14,.269,.152,0,0,s*.241);
+    body.box(brass,s*.162,.073,.023,.21,.129,.261);
+    body.box(gold,s*.213,.426,0,.081,.169,.182);
+    body.box('#844129',s*.289,.47,.013,.126,.323,.152,0,0,s*.24);
+    body.post(gold,s*.337,.306,.024,.091,.126,.104);
+  }
+  for(let i=0;i<4;i++) {
+    const a=i*pi/2, x=Math.sin(a), y=Math.cos(a);
+    rotor.box('#764127',x*.235,y*.235,0,.05,.498,.086,0,0,-a);
+    rotor.box('#dfb86b',x*.353+y*.066,y*.353-x*.066,0,.119,.267,.056,0,0,-a);
+    rotor.box('#40a399',x*.441+y*.066,y*.441-x*.066,0,.13,.058,.078,0,0,-a);
+  }
+  body.finish(); rotor.finish();
+  return ({time,strike,step})=>{
+    body.node.rotation.y=strike*1.48;
+    body.node.rotation.z=step*.083;
+    rotor.node.rotation.z=pi*.23-time*.73-strike*1.85;
+  };
+}
+
+const creatures = {
+  bramble_knot:knot, amber_beetle:beetle, brass_measure:measure,
+  rain_mote:mote, gale_ribbon:ribbon, spindle_sentinel:sentinel,
+};
+
+export function traveler(kit,mount,data) {
+  const npc = data.kind==='npc';
+  const design = npc ? data.id : data.definitionId;
+  if (npc ? !Object.hasOwn(wardrobe,design) : data.kind!=='monster'||!Object.hasOwn(creatures,design)) return null;
+  const figure=kit.group(mount);
+  const move=npc?villager(kit,figure,design):creatures[design](kit,figure);
+  const phase = [...data.id].reduce((a,c)=>(a*31+c.charCodeAt(0))%769,0)*.031;
+  function animate(pose,clock,remaining,still) {
+    const time=still?0:phase+clock;
+    const wave=Math.sin(time*2.32), breath=Math.sin(time*3.62);
+    const step=pose==='walk'&&!still?Math.sin(time*19.6):0;
+    const pulse=(name,duration)=>!still&&pose===name?Math.sin(pi*Math.min(1,remaining/duration)):0;
+    const strike=pulse('strike',.82), recoil=pulse('hit',.42);
+    const speak=pulse('talk',1.55)*(.56+Math.sin(clock*10)*.44);
+    figure.position.y=.036*Math.abs(step);
+    figure.position.z=.139*strike-.066*recoil;
+    figure.rotation.x=.17*strike-.26*recoil;
+    figure.rotation.z=pose==='down'?1.29:0;
+    move({wave,breath,time,step,strike,speak,still});
+  }
+  return {design,figure,animate};
+}
