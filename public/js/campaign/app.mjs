@@ -1034,7 +1034,27 @@ export function mountCampaignApp(root, net = new Net()) {
     hero.append(lanternSeal(), el('div', 'eyebrow', t(defeated ? 'storyRecap' : chapter.index === 0 ? 'prologueEnd' : 'chapterEnd')),
       el('h1', '', defeated ? t('defeatTitle') : completed ? t('campaignComplete') : local(chapter.title)),
       el('p', 'outro', defeated ? t('defeatCopy') : local(chapter.outro) || t('campRestCopy')));
-    if (!defeated && chapter.summary) hero.appendChild(el('p', 'camp-summary', local(chapter.summary)));
+    // Reedwake already has a decision-specific summary from the server.
+    const memories = campMemories(game());
+    if (completed && memories.length) {
+      const list = el('ol', 'camp-memories');
+      const icons = { 'road-charter': 'lantern', 'orchard-route': 'pennant', 'rain-allocation': 'hourglass', 'road-pattern': 'star' };
+      for (const { key, message } of memories) {
+        const item = el('li');
+        item.dataset.decision = key;
+        item.append(glyph(icons[key]), el('span', '', t(message)));
+        list.appendChild(item);
+      }
+      hero.append(el('h2', 'memory-heading', t('campChoices')), list);
+    } else if (!defeated) {
+      const decision = chapter.index > 0 && memories[0];
+      const summary = decision ? t(decision.message) : local(chapter.summary);
+      if (summary) {
+        const note = el('p', 'camp-summary', summary);
+        if (decision) note.dataset.decision = decision.key;
+        hero.appendChild(note);
+      }
+    }
     buttons.append(button(t('downloadChronicle'), downloadChronicle, { icon: 'tome', key: 'download-chronicle' }),
       button(t('journalShort'), journalDialog, { icon: 'pennant', key: 'open-journal' }));
     hero.appendChild(buttons); main.appendChild(hero);
@@ -1075,7 +1095,10 @@ export function mountCampaignApp(root, net = new Net()) {
     main.append(el('div', 'divider'), journal({ full: true })); return main;
   }
   function downloadChronicle() {
-    const text = [t('brand'), '', local(game()?.episode?.title), '', ...(game()?.chronicle || []).map(logText).filter(Boolean)].join('\n');
+    const memories = game().episode.index > 0 ? campMemories(game()).map(({ message }) => t(message)) : [];
+    const text = [t('brand'), '', local(game().episode.title), '',
+      ...(memories.length ? [t('campChoices'), ...memories, ''] : []),
+      ...game().chronicle.map(logText).filter(Boolean)].join('\n');
     const href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })); const link = el('a'); link.href = href; link.download = 'the-lantern-road-chronicle.txt'; link.click(); setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
   function render() {
