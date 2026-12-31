@@ -584,8 +584,8 @@ export function mountCampaignApp(root, net = new Net()) {
     if (dialog) dialog.dataset.returnToMap = 'true';
     closeDialog(); clearAction();
     state.tile = target.position; state.targetId = target.id; state.action = 'move';
-    state.overview = false;
-    render(); world.center(target.position);
+    // Leave overview through the camera before the renderer rebuilds markers.
+    world.center(target.position); render();
     world.map.canvas.focus({ preventScroll: true });
   }
   function npcPortrait(id) {
