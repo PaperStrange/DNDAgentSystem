@@ -294,7 +294,8 @@ export function createLandmarks(kit, root, game, targets) {
     const light = group(arch,0,.025,.091);
     halo(light,0,0,0,2.9,'#ff9023',.97);
     halo(light,0,0,.08,1.51,'#ffe85c',.98);
-    const beads = batch(light, { unlit: true, cast:false });
+    const necklace = group(light);
+    const beads = batch(necklace, { unlit: true, cast:false });
     for (let i=0; i<5; i++) {
       const a = (i-2)*.49;
       beads.stamp('flower', '#fff7b4', .46*Math.sin(a),.448*Math.cos(a),-.051,.053,.094,.053);
@@ -302,7 +303,11 @@ export function createLandmarks(kit, root, game, targets) {
     beads.flush();
     hinge(s => s.lanterns.includes(side), (f,t) => {
       light.visible = state.lanterns.includes(side);
+      necklace.visible = state.pattern === 'many-lights';
+      const shelter = light.visible && state.pattern === 'warm-hearths';
       bud.material = light.visible ? honey : kit.material(blue);
+      bud.scale.x = bud.scale.z = shelter ? .303 : .197;
+      light.scale.setScalar(shelter ? 1.45 : 1);
       bud.position.y = .026 + f*(.068 + .033*Math.sin(t*2.43));
       for (const blade of petals) blade.rotation.x = .176 + f*1.116;
     });
@@ -314,17 +319,28 @@ export function createLandmarks(kit, root, game, targets) {
     if (!camp) return;
     const sky = group(root, camp.x+.5, 0, camp.y+.5);
     const count = software ? 9 : 21;
-    const seeds = [];
+    const T = kit.THREE, seeds = [], parts = [];
+    // Every seed shares one unlit mesh, including the two gold wings.
+    // Their individual transforms are in the coordinate space of the fire.
+    const petals = software ? null : kit.own(new T.InstancedMesh(
+      kit.geometry('OctahedronGeometry',1,0), bright('#ffffff'), count * 3));
+    const matrix = new T.Matrix4();
+    if (petals) {
+      petals.frustumCulled = false;
+      petals.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      sky.add(petals);
+      for (const side of [0,...sides]) {
+        const m = new T.Matrix4().makeRotationZ(-.75 * side);
+        m.scale(side ? new T.Vector3(.019,.063,.018) : new T.Vector3(.035,.067,.035));
+        m.setPosition(side*.046, side ? .054 : 0, 0);
+        parts.push(m);
+      }
+      for (let i = 0; i < count * 3; i++) petals.setColorAt(i, new T.Color(i % 3 ? '#ffbe64' : '#fff1a1'));
+    }
     for (let i = 0; i < count; i++) {
       const sprout = group(sky);
-      mesh(sprout, 'OctahedronGeometry',[1,0],honey,0,0,0,[.035,.067,.035]);
-      if (!software) {
-        for (const side of sides) {
-          mesh(sprout, 'OctahedronGeometry',[1,0],bright('#ffbe64'),side*.046,.054,0,[.019,.063,.018]).rotation.z = -.75*side;
-        }
-        pack(sprout);
-      }
-      halo(sprout,0,0,0,.724,'#ff982a',.93);
+      if (software) mesh(sprout, 'OctahedronGeometry',[1,0],honey,0,0,0,[.046,.089,.046]);
+      if (i < 6) halo(sprout,0,0,0,.724,'#ff982a',.93);
       seeds.push(sprout);
     }
     motions.push(time => {
@@ -332,7 +348,7 @@ export function createLandmarks(kit, root, game, targets) {
       if (!sky.visible) return;
       const grouped = state.pattern === 'warm-hearths';
       seeds.forEach((node, i) => {
-        const phase = (i*.618034 + time*.108) % 1;
+        const phase = (.13 + i*.618034 + time*.108) % 1;
         node.visible = !grouped || i < 6;
         if (!node.visible) return;
         const x = grouped ? (i%3-1)*1.58 : 4.7*(i/count-.5);
@@ -340,7 +356,15 @@ export function createLandmarks(kit, root, game, targets) {
         node.rotation.z = .41 * Math.sin(time+i);
         node.rotation.y = time*.59 + i*.53;
         node.scale.setScalar((grouped ? 1.52 : 1) * Math.min(1,phase*8,(1-phase)*8));
+        if (petals) {
+          node.updateMatrix();
+          for (let j = 0; j < 3; j++) petals.setMatrixAt(3*i+j,matrix.multiplyMatrices(node.matrix,parts[j]));
+        }
       });
+      if (petals) {
+        petals.count = (grouped ? 6 : count) * 3;
+        petals.instanceMatrix.needsUpdate = true;
+      }
     });
   }
 
