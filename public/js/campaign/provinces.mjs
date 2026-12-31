@@ -43,7 +43,7 @@ export function groundPlan(game) {
 }
 
 export function buildProvince(kit,scenery,world,game,cutaways) {
-  const {THREE:T,software,lowPower,group,bright,own,part,geometry,batch,halo,shadow,box,strut,cylinder,stone,pack}=kit;
+  const {THREE:T,software,lowPower,group,bright,own,part,geometry,batch,halo,shadow,box,cylinder,pack}=kit;
   const {width,height,rows}=game.map;
   const id=game.episode.id;
   const orchard=id==='walking-orchard', clock=id==='rain-clockhouse', vigil=id==='sky-seed-vigil';
@@ -125,7 +125,7 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
   for (const cell of cells) {
     const {x:i,z:j,outer,block,bridge}=cell, x=i+.5,z=j+.5;
     if(bridge) { crossing(cell,x,z); continue; }
-    if(!software)shapes.stamp('box',orchard?timber:clock?'#253444':'#343353',x,orchard?-.27:-.43,z,1,.82,1,0,0,0);
+    if(!software)shapes.stamp('box',orchard?timber:clock?'#253444':'#343353',x,-.44,z,1,.82,1,0,0,0);
     if(orchard)soil(x,z,block);else pavement(x,z);
     if(orchard) {
       for(const [dx,dz] of [[0,1],[0,-1],[1,0],[-1,0]]) {
@@ -216,3 +216,178 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
       }
     }
   }
+
+  // Clock faces have separate hands. Cogs rotate about their own shafts.
+  function wheel(x,y,z,r,face=false) {
+    const mount=group(world,x,y,z), dial=group(mount);
+    const disc=(p,c,d,depth,offset)=>{
+      const piece=cylinder(p,c,0,0,offset,d,d,depth,software?10:32);
+      piece.rotation.x=Math.PI/2;
+    };
+    const teeth=face?12:software?8:16;
+    disc(dial,brass,r,.13,0);
+    disc(dial,face?bright('#ffda88'):iron,r*.84,.13,.024);
+    const ticks=batch(dial);
+    for(let i=0;i<teeth;i++){
+      const angle=i*tau/teeth, radius=(face?.731:1.014)*r;
+      ticks.stamp('box',face?timber:brass,Math.sin(angle)*radius,Math.cos(angle)*radius,face?.106:0,
+        r*(face?.052:.17),r*(face?.128:.216),face?.024:.097,0,0,-angle);
+      if(!face&&i%2===0)ticks.stamp('box',brass,Math.sin(angle)*r*.43,Math.cos(angle)*r*.43,.093,r*.072,r*.876,.052,0,0,-angle);
+    }
+    ticks.flush();
+    const hands=face?group(mount):dial;
+    if(face) {
+      box(hands,iron,-r*.133,r*.14,.14,r*.066,r*.47,.043).rotation.z=.758;
+      box(hands,iron,r*.268,r*.176,.138,r*.049,r*.736,.041).rotation.z=-.966;
+      halo(mount,0,0,.27,r*3,'#fbb353',.49);
+    }
+    disc(dial,iron,r*.179,.14,.15);
+    disc(dial,gold,r*.093,.14,.187);
+    wheels.push({hands,speed:face?-.047:(wheels.length%2?-.175:.175)/r});
+    if(z>0)cutaways.push({node:mount,radius:r*1.15,height:r*1.4});
+  }
+  if(clock){
+    for(const x of [3,8,13,18,22]) {
+      shapes.stamp('box','#233448',x,1.195,.28,2.66,4.077,.82);
+      trim.stamp('box',brass,x,3.27,.28,2.774,.144,.9);
+      if(!software||x===13)wheel(x,2,.82,1.072,true);
+    }
+    for(const [x,z] of [[8.5,3],[16.5,6],[8.5,11],[16.5,14],[4,8.5],[21,8.5]]) {
+      lamp(x,z,1.48);
+      if(!software) {
+        wheel(x,.89,z+.23,.565);
+        wheel(x+.881,.627,z+.24,.357);
+        for(const dir of [-1,1]){
+          trim.stamp('post',brass,x+dir*.31,1.18,z-.18,.094,1.516,.1);
+          shine.stamp('post','#5fcbd8',x+dir*.31,1.31,z-.18,.114,.442,.114);
+        }
+      }
+    }
+    // The four rain wells sit inside the authored pools. Their brass hoops
+    // frame the upward flow and leave the central gallery walkable.
+    for (const z of [6,11]) for (const x of [11,14]) {
+      if(!software) {
+        const light=new T.PointLight('#41d7ff',3.33,3.65,1.42);
+        light.position.set(x,.87,z);fixed.add(light);
+        halo(fixed,x,.36,z,3,'#55d2ff',.69);
+      }
+      for(const y of [0,2.27]){
+        const hoop=part(fixed,geometry('TorusGeometry',.701,.048,5,20),kit.material(brass),x,y+.14,z);
+        hoop.rotation.x=Math.PI/2;
+      }
+      for(let n=0;n<4;n++) {
+        const a=n*Math.PI/2+Math.PI/4;
+        const X=x+.69*Math.cos(a),Z=z+.69*Math.sin(a);
+        shapes.stamp('post',iron,X,1.261,Z,.052,2.3,.073);
+        shine.stamp('flower','#7af9fe',X,2.54,Z,.109,.174,.109);
+      }
+      if(software) {
+        shine.stamp('pine','#5dd6ef',x,.672,z,.327,1.196,.327);
+        shine.stamp('pine','#b4f4ff',x,1.875,z,.264,1.22,.264,Math.PI);
+      }
+    }
+    for(let x=0;x<width;x+=3){
+      if(!software) {
+        const h=1.4+rng()*2.7;
+        shapes.stamp('box','#283448',x,.14,-2.5,3.5,h,3.1);
+        for(let k=-2;k<=2;k++) {
+          const top=h*.37+1+rng()*2.81;
+          trim.stamp('post','#875540',x+k*.48,top/2,-1.86,.169,top,.2);
+          trim.stamp('post',brass,x+k*.48,top,-1.86,.23,.21,.23);
+        }
+      }
+    }
+    for(const x of [1.5,6.5,11.5,15.5,18.5,23.5])lamp(x,8.44,1.27);
+  }
+  if(vigil) {
+    // A broken rampart between terraces exposes the cloud deck below.
+    for(const x of [6.77,11.21,16.77,21.21])for(const z of [4.84,11.96]) {
+      lamp(x,z,1.428);
+      for(const dx of [-1,1])trim.stamp('reed','#ab5062',x+dx*.21,.969,z,.048,.77,.27,.116,.29,.13*dx);
+    }
+    for(const x of [2.5,13.5,24.5]) {
+      const z=x===13.5?2.64:.61;
+      const g=group(scenery,x,0,z);
+      const b=batch(g);
+      for(let n=0;n<3;n++) {
+        const y=.69+n*1.26,w=1.156-n*.198;
+        b.stamp('post','#514a6b',0,y,0,w*.723,1.38,w*.729);
+        b.stamp('post',brass,0,y+.42,0,w*.787,.091,w*.8);
+        b.stamp('pine','#346176',0,y+.974,0,w*1.166,.95,w*1.166);
+        cylinder(g,bright('#ffba67'),0,y+.108,0,w*.75,w*.763,.46,6);
+        if(!software)for(let i=0;i<6;i++){
+          const a=i*tau/6;
+          b.stamp('post',timber,Math.sin(a)*w*.724,y,Math.cos(a)*w*.724,.066,1.104,.071);
+        }
+      }
+      b.stamp('flower',gold,0,4.846,0,.097,.447,.097);
+      b.flush();
+      halo(g,0,2.4,.62,2.67,'#ffba70',.58);
+      cutaways.push({node:g,radius:1.24,height:4.8});
+    }
+    if(!software)for(let i=0;i<(lowPower?41:86);i++){
+      const a=i*2.4, radius=1.19+rng()*1.19;
+      const x=width/2+Math.cos(a)*radius*width*.54, z=height/2+Math.sin(a)*radius*height*.56;
+      const h=2+rng()*7, y=-5+rng()*2;
+      shapes.stamp('pine',pick(['#434671','#3f3562','#313759']),x,y,z,2.7,h*1.56,2.69,0,a,.086);
+      trim.stamp('pine','#938cb1',x+.05,y+h*.707,z,.597,h*.358,.598,0,a,.083);
+      for(let j=0;j<4;j++)shine.stamp('flower','#f8b568',x+rng(),y+h*.42,z+.93+rng()*.27,.055,.063,.049);
+    }
+  }
+  // Only the authored climb is marked. No passable bridge is added here.
+  for(const {from,to} of game.traversals||[]) {
+    const span=to.x-from.x, z=from.y+.5, x=from.x+.5;
+    if(span<1 || from.y!==to.y)continue;
+    for(const side of [-1,1]) {
+      trim.stamp('box',timber,x+span*.5,.871,z+.194*side,span-.38,.077,.074);
+      for(const end of [x+.36,x+span-.36])trim.stamp('post',brass,end,.46,z+.194*side,.05,.86,.05);
+    }
+    for(let n=0;n<span*3-1;n++)trim.stamp('box',gold,x+.392+n*(span-.784)/(span*3-2),.919,z,.068,.058,.472);
+  }
+  shapes.flush();trim.flush();shine.flush();pack(fixed);
+
+  // One animated instance batch. The rain rises until the release valve is
+  // opened. The orchard sheds leaves and highland gusts carry the sky seeds.
+  let rainReleased=false, motes;
+  if(!software){
+    const count=clock?128:lowPower?93:179;
+    motes=own(new T.InstancedMesh(geometry('OctahedronGeometry',1,0),bright(clock?'#90ecff':orchard?'#ffd184':'#c9dbff'),count));
+    motes.frustumCulled=false;
+    world.add(motes);
+    for(let n=0;n<count;n++){
+      const x=clock?(n%2?11:14):rng()*width;
+      const z=clock?(n%4<2?6:11):rng()*height;
+      particles.push({x,z,s:rng(),a:rng()*tau,v:.58+rng()*.88});
+    }
+  }
+  const point=new T.Object3D();
+  function tick(t) {
+    for(const w of wheels)w.hands.rotation.z=w.speed*t;
+    for(let n=0;n<particles.length;n++) {
+      const {x,z,s,a,v}=particles[n], f=(s+t*(clock?.47:.116)*v)%1;
+      const size=.018+.028*s;
+      if(clock){
+        const radius=.074+.435*Math.abs(Math.cos(f*Math.PI));
+        const angle=a+f*tau;
+        point.position.set(x+radius*Math.cos(angle),.06+2.348*(rainReleased?1-f:f),z+radius*Math.sin(angle));
+        point.scale.set(.016,.106*v,.016);
+      } else if(orchard){
+        point.position.set(x+.62*Math.cos(a+t*v),3.5-3.56*f,z+.38*Math.sin(a+t));
+        point.rotation.set(t*v,a+t,t*.36);
+        point.scale.set(size,.008,size*.617);
+      } else {
+        point.position.set(x-2+4*f,.39+2.14*s+.52*Math.sin(a+t*.78),z+.65*Math.sin(a+t*.49));
+        point.rotation.z=.27*Math.sin(t*.71+a);
+        point.scale.set(size*1.97,.022,.013).multiplyScalar(Math.sin(f*Math.PI));
+      }
+      point.updateMatrix();motes.setMatrixAt(n,point.matrix);
+    }
+    if(motes)motes.instanceMatrix.needsUpdate=true;
+  }
+  return {
+    tick,
+    sync(next) { rainReleased=clock&&next.objectives.some(o=>o.id==='p2-release'&&o.complete); },
+    diagnostics:()=>({episode:id,bridges:bridges.length,lanterns:lamps.length,fruitTrees:trees.length,
+      clockworks:wheels.length,weather:clock?(rainReleased?'rain':'rising-rain'):orchard?'falling-leaves':'sky-seeds'}),
+  };
+}

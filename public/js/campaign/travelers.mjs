@@ -221,7 +221,8 @@ function beetle(kit, figure) {
     body.oval(gold,s*.223,.496,.361,.05,.05,.05);
     for (const z of [-.214,0,.214]) {
       body.box(dark,s*.323,.211,z,.177,.057,.063,0,0,.62*s);
-      body.box('#9a4a24',s*.408,.126,z,.05,.275,.062,0,0,-s*.328);
+      body.box('#9a4a24',s*.408,.14,z,.05,.257,.062,0,0,s*.328);
+      body.oval('#653335',s*.449,.032,z+.024,.049,.032,.093);
     }
     const wing=joint(kit,body.node,s*.017,.339,-.09);
     wing.oval('#dd5916',s*.144,.047,0,.195,.223,.354);
@@ -244,7 +245,7 @@ function beetle(kit, figure) {
 }
 
 function measure(kit,figure) {
-  const body=joint(kit,figure), dial=joint(kit,figure,0,.564,.225);
+  const body=joint(kit,figure), dial=joint(kit,body.node,0,.564,.225);
   kit.cylinder(body.node,brass,0,.562,0,.297,.31,.298,14).rotation.x=pi/2;
   kit.cylinder(body.node,gold,0,.562,.149,.278,.288,.076,14).rotation.x=pi/2;
   kit.cylinder(body.node,ivory,0,.562,.186,.227,.227,.025,14).rotation.x=pi/2;
@@ -262,7 +263,7 @@ function measure(kit,figure) {
     body.post(spruce,s*.124,.191,0,.065,.317,.086,0,0,s*.199);
     body.oval(brass,s*.158,.071,.03,.138,.079,.176);
     body.oval(ivory,s*.181,.963,0,.05,.05,.053);
-    const arm=joint(kit,figure,s*.261,.636,0);
+    const arm=joint(kit,body.node,s*.261,.636,0);
     arm.box(spruce,s*.103,0,0,.229,.081,.09);
     arm.box(gold,s*.193,0,0,.128,.177,.139);
     arm.oval('#fff1a2',s*.193,0,.058,.046,.074,.057);
@@ -299,7 +300,7 @@ function mote(kit,figure) {
     cloud.node.position.y=.61+wave*.056+.071*strike;
     for(let i=0;i<drops.length;i++){
       const f=(time*1.19+i*.33)%1;
-      drops[i].position.y=still?.211+i*.061:.424-.347*f;
+      drops[i].position.y=still?.12+i*.053:.39-.325*f;
       drops[i].scale.setScalar(still?1:.25+Math.sin(f*pi)*.88);
       drops[i].position.z=.057+.3*strike;
     }
@@ -311,17 +312,28 @@ function ribbon(kit,figure) {
   core.gem('#25475e',0,0,0,.212,.262,.211);
   for (const s of sides) core.glow('#fff6b6',s*.069,.033,.147,.032,.054,.037);
   core.finish();
-  // Overlapping lengths of torn signal cloth taper at the loose end.
+  // Two continuous strips of cloth. Shorter edges next to the loose tip
+  // expose the gold selvedge as the wind turns the bands toward the camera.
   for(const s of sides) {
-    const band=joint(kit,core.node);
-    const n=kit.software?10:24;
-    for(let i=0;i<n;i++) {
-      const u=i/(n-1), a=s*pi*(1.35*u-.13), r=.294+.115*u;
-      const x=Math.sin(a)*r, y=s*(.283-.28*u), z=Math.cos(a)*r;
-      band.box(i===n-1?gold:s<0?'#46abba':'#c0efda',x,y,z,1.74/n,.16-.09*u,.036,0,a,-s*.183);
-      if(!kit.software) band.box('#fff2b6',x,y+.059-.046*u,z,1.74/n,.013,.039,0,a,-s*.183);
+    const n=kit.software?12:32, T=kit.THREE;
+    const cloth=kit.own(new T.BufferGeometry()), vertices=[], indices=[], colors=[];
+    const tint=new T.Color(s<0?'#46abba':'#c0efda'), trim=new T.Color('#ffd574');
+    for(let i=0;i<=n;i++) {
+      const u=i/n, a=s*pi*(1.575*u-.13), r=.279+.132*u;
+      const y=s*(.316-.307*u), width=.093-.048*u;
+      for (const edge of [-1,.72,1]) {
+        const radius=r+.032*edge;
+        vertices.push(Math.sin(a)*radius,y+width*edge,Math.cos(a)*radius);
+        const color = edge===1||i===n ? trim : tint;
+        colors.push(color.r,color.g,color.b);
+      }
+      if(i)for(const j of [i*3-3,i*3-2]) indices.push(j,j+3,j+1,j+3,j+4,j+1);
     }
-    band.finish(); bands.push(band.node);
+    cloth.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    cloth.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    cloth.setIndex(indices);
+    cloth.computeVertexNormals();
+    bands.push(kit.part(core.node,cloth,kit.material('#ffffff',{side:T.DoubleSide,vertexColors:true}),0,0,0));
   }
   kit.halo(core.node,0,0,.201,1.17,'#94fcde',.61);
   return ({wave,strike,time})=>{
@@ -350,9 +362,9 @@ function sentinel(kit,figure) {
   }
   for(let i=0;i<4;i++) {
     const a=i*pi/2, x=Math.sin(a), y=Math.cos(a);
-    rotor.box('#764127',x*.235,y*.235,0,.05,.498,.086,0,0,-a);
-    rotor.box('#dfb86b',x*.353+y*.066,y*.353-x*.066,0,.119,.267,.056,0,0,-a);
-    rotor.box('#40a399',x*.441+y*.066,y*.441-x*.066,0,.13,.058,.078,0,0,-a);
+    rotor.box('#9f5f29',x*.259,y*.259,0,.051,.535,.086,0,0,-a);
+    rotor.box('#efbf76',x*.366+y*.096,y*.366-x*.096,0,.175,.301,.056,0,0,-a);
+    rotor.box('#40baa9',x*.448+y*.096,y*.448-x*.096,0,.189,.081,.078,0,0,-a);
   }
   body.finish(); rotor.finish();
   return ({time,strike,step})=>{
