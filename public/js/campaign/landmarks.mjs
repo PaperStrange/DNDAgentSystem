@@ -167,6 +167,7 @@ export function createLandmarks(kit, root, game, targets) {
         box(face, cedar, Math.sin(a)*.309, Math.cos(a)*.309, .251, .026,.072,.012).rotation.z = -a;
       }
     }
+    strut(fixed, bronze, [.28,.51,.197],[.513,.51,.197],.049);
     pack(fixed);
     const beaters = group(base, 0,1.184,.117);
     for (const side of sides) {
