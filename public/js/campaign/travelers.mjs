@@ -11,7 +11,7 @@ function joint(kit, parent, x=0, y=0, z=0) {
   const gleam = kit.batch(node,{unlit:true,cast:false,receive:false});
   const shape = (type,batch=wood) => (...args) => batch.stamp(type,...args);
   return {
-    node, box:shape('box'), gem:shape('flower'), oval:shape('rock'), post:shape('post'),
+    node, box:shape('box'), gem:shape('flower'), oval:shape(kit.software?'crown':'rock'), post:shape('post'),
     point:shape('pine'), glow:shape('crown',gleam), shine:shape('flower',gleam),
     finish(){ wood.flush(); gleam.flush(); },
   };
@@ -36,14 +36,15 @@ function villager(kit, figure, id) {
   const body = joint(kit,figure), head = joint(kit,figure,0,.942,.018);
   const hand = joint(kit,figure,.209,.655,.024);
   const detail = !kit.software;
+  const robe = ['p1-seedkeeper','p2-clockkeeper','p3-skykeeper'].includes(id);
   // Split boots, a flared coat with a contrasting hem, mantle and belt.
   for (const s of sides) {
     body.post(leather,s*.106,.176,0,.068,.289,.073);
     body.box(dark,s*.106,.067,.027,.159,.123,.225,0,s*.09);
     if (detail) body.post(brass,s*.106,.203,0,.081,.037,.078);
   }
-  body.post(trim,0,.269,0,.244,.065,.204);
-  body.post(coat,0,.475,0,.24,.396,.2);
+  body.post(trim,0,robe?.154:.269,0,.244,.065,.204);
+  body.post(coat,0,robe?.423:.475,0,.24,robe?.521:.396,.2);
   body.post(leather,0,.465,0,.223,.064,.182);
   body.gem(gold,0,.465,.18,.059,.05,.033);
   body.oval(trim,0,.683,.006,.282,.121,.21);
@@ -70,7 +71,7 @@ function villager(kit, figure, id) {
       head.glow('#df735d',s*.128,-.072,.222,.036,.015,.015);
     }
   }
-  head.box('#8f3c37',0,-.116,.236,.045,.013,.013);
+  for (const s of sides) head.box('#8f3c37',s*.016,-.121,.235,.033,.013,.013,0,0,s*.29);
   const pole = () => hand.post(leather,.063,-.104,.165,.025,1.018,.025,.09);
   const spool = () => {
     hand.post(trim,.067,-.129,.184,.084,.197,.087);
@@ -81,25 +82,29 @@ function villager(kit, figure, id) {
     case 'p1-grower':
       // Sun hat with a windblown sprig and an apple in hand.
       head.post('#f3c360',0,.166,-.025,.357,.039,.344,-.17);
-      head.point('#d89840',0,.247,-.037,.263,.243,.253,-.17);
-      head.post(trim,0,.21,-.036,.228,.046,.217,-.17);
+      head.point('#d89840',0,.303,-.057,.312,.322,.318,-.17);
+      head.post(trim,0,.21,-.036,.267,.057,.262,-.17);
+      for (const s of sides) head.oval(hair,s*.208,-.083,-.078,.082,.182,.086,0,0,s*.187);
       head.gem('#92c64a',-.221,.284,.045,.064,.139,.043,0,0,.65);
       hand.oval('#da3727',.063,-.103,.167,.114,.105,.115);
       hand.gem('#9fca4d',.095,.015,.166,.072,.023,.046,0,0,.45);
       break;
     case 'p1-rafter':
-      head.oval(coat,0,.151,-.046,.298,.189,.274);
-      head.post(trim,0,.111,-.036,.273,.074,.28);
+      head.oval(coat,0,.16,-.046,.318,.205,.28);
+      head.post(trim,0,.112,-.027,.318,.086,.31);
+      body.box(trim,-.177,.574,.123,.104,.29,.081,0,0,-.21);
       head.box(ivory,0,.136,.235,.076,.072,.024,0,0,.78);
       pole();
-      hand.gem('#4597a3',.066,.349,.195,.109,.24,.055);
-      hand.box(ivory,.066,.346,.241,.024,.29,.013);
+      hand.gem('#4597a3',.066,.349,.195,.119,.24,.065,0,-.5);
+      hand.box(ivory,.056,.346,.249,.024,.29,.013,0,-.5);
       body.post(gold,-.276,.252,.142,.1,.148,.098);
       break;
     case 'p1-seedkeeper':
       head.oval(hair,0,.283,-.148,.171,.157,.168);
-      head.post(trim,0,.227,-.132,.18,.046,.175);
+      head.post(trim,0,.268,-.132,.176,.041,.175);
       body.post('#bd752e',-.23,.446,-.167,.169,.25,.172);
+      body.post('#f7c167',-.23,.548,-.167,.153,.037,.166);
+      for(const s of sides) body.box('#fcc474',s*.135,.34,.138,.034,.386,.042,-.04,s*.45,s*-.155);
       for (const s of sides) body.oval(gold,-.24+s*.061,.572,-.171,.077,.106,.08);
       spool();
       break;
@@ -124,6 +129,7 @@ function villager(kit, figure, id) {
     case 'p2-apprentice':
       body.box('#365f78',0,.392,.193,.266,.396,.03,-.107);
       body.box('#c89153',0,.39,.219,.185,.086,.018);
+      body.box(brass,-.162,.372,.198,.053,.34,.072,-.15,0,-.17);
       for (const s of sides) {
         head.oval(gold,s*.112,.15,.176,.106,.1,.042);
         head.glow('#4587a0',s*.112,.15,.209,.073,.069,.031);
@@ -134,9 +140,13 @@ function villager(kit, figure, id) {
       hand.box(ink,.096,-.046,.253,.014,.095,.012,-.41,0,-.41);
       break;
     case 'p3-skykeeper':
-      head.point(coat,0,.272,-.068,.301,.373,.26,-.31);
+      head.point(coat,0,.301,-.068,.326,.428,.323,-.31);
       head.post(trim,0,.155,-.023,.296,.069,.274,-.24);
       head.shine(ivory,0,.194,.232,.058,.101,.038);
+      for(const s of sides) {
+        body.oval('#35629e',s*.139,.432,-.114,.179,.321,.151,-.286,0,s*.133);
+        body.gem(gold,s*.091,.274,.181,.025,.063,.033);
+      }
       pole();
       hand.gem(gold,.063,.416,.2,.104,.175,.081);
       hand.shine('#99fff5',.063,.418,.245,.076,.121,.052);
@@ -155,10 +165,10 @@ function villager(kit, figure, id) {
       head.box(gold,0,.164,.176,.112,.114,.048,0,0,.785);
       for (const s of sides) body.gem(trim,s*.148,.432,-.165,.144,.352,.126,-.29,0,s*.14);
       pole();
-      hand.box(brass,.064,.271,.205,.182,.296,.151);
-      hand.glow('#ffdb74',.064,.26,.212,.102,.132,.11);
-      hand.point(dark,.064,.475,.21,.136,.123,.135);
-      kit.halo(hand.node,.064,.26,.265,.92,'#ffb246',.75);
+      hand.box(brass,.064,.232,.205,.182,.296,.151);
+      hand.glow('#ffdb74',.064,.232,.212,.125,.132,.123);
+      hand.point(dark,.064,.424,.21,.136,.123,.135);
+      kit.halo(hand.node,.064,.226,.265,.92,'#ffb246',.75);
       break;
   }
   body.finish(); hand.finish(); head.finish();
@@ -166,7 +176,7 @@ function villager(kit, figure, id) {
     head.node.rotation.y = wave*.165;
     head.node.rotation.x = -.126 + breath*.03 + speak*.16;
     hand.node.rotation.x = -.095 + breath*.08 - speak*.56;
-    hand.node.rotation.z = .061 + wave*.057 + speak*.157;
+    hand.node.rotation.z = (id==='p3-roadwarden'||id==='p3-skykeeper'||id==='p1-rafter'?-.116:.061) + wave*.057 + speak*.157;
   };
 }
 
