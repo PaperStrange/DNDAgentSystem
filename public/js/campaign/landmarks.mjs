@@ -136,3 +136,116 @@ export function createLandmarks(kit, root, game, targets) {
       moorings.visible = state.route === 'moorings';
     });
   }
+
+  function drum(base) {
+    const fixed = group(base), face = group(fixed, 0, .66, 0);
+    face.rotation.x = -.39;
+    cylinder(fixed, bronze, 0, .15, 0, .175,.39,.29);
+    cylinder(face, red, 0,0,0,.427,.427,.46,12).rotation.x = pi / 2;
+    for (const side of sides) {
+      ring(face, gold, 0,0,side*.23,.408,.038);
+      cylinder(face, pearl, 0,0,side*.232,.38,.38,.025,12).rotation.x = pi / 2;
+    }
+    cylinder(face, bronze, 0,0,.251,.102,.102,.043).rotation.x = pi / 2;
+    if (!software) {
+      for (let i = 0; i < 12; i++) {
+        const a = pi * i / 6;
+        box(face, gold, Math.sin(a)*.42, Math.cos(a)*.42, 0, .043,.035,.46).rotation.z = -a;
+        box(face, cedar, Math.sin(a)*.309, Math.cos(a)*.309, .251, .026,.072,.012).rotation.z = -a;
+      }
+    }
+    pack(fixed);
+    const beaters = group(base, 0,1.184,.117);
+    for (const side of sides) {
+      strut(beaters, cedar, [0,0,0],[side*.214,-.476,.294],.027);
+      cylinder(beaters, green, .214*side,-.476,.294,.086,.086,.139).rotation.x = pi/2;
+    }
+    pack(beaters);
+    const lever = group(base, .4, .51, .197);
+    box(lever, bronze, 0,.231,0, .057,.46,.059);
+    box(lever, red, 0,.45,0,.092,.14,.092);
+    hinge(s => s.silenced, (f, t) => {
+      // Three short notes, one long rest, matching Pell's clue.
+      const beat = (t * 2.25) % 6;
+      beaters.rotation.x = -(1 - f) * (beat < 3 ? .27 * Math.sin(pi * beat) ** 2 : 0) - .81 * f;
+      lever.rotation.x = -.93 * (1 - f);
+    });
+  }
+
+  function valve(base) {
+    const fixture = group(base);
+    cylinder(fixture, blue, 0,.132,0,.387,.456,.264);
+    cylinder(fixture, gold, 0,.27,0,.42,.42,.065);
+    cylinder(fixture, green, 0,.479,0,.191,.229,.379);
+    const stop = cylinder(fixture, bronze, 0,.339,.19,.164,.164,.304);
+    stop.rotation.x = pi / 2;
+    cylinder(fixture, plum, 0,.339,.345,.105,.105,.023).rotation.x = pi / 2;
+    pack(fixture);
+    const handles = group(base, 0,.7,0);
+    cylinder(handles, gold, 0,-.136,0,.046,.046,.29);
+    ring(handles, red, 0,0,0,.332,.055).rotation.x = pi / 2;
+    for (const side of sides) {
+      cylinder(handles, gold, side*.331,.091,0,.046,.046,.232);
+      box(handles, bronze, 0,0,0,.653,.041,.038).rotation.y = side === 1 ? pi/2 : 0;
+    }
+    pack(handles);
+    const flow = group(base,0,.329,.39);
+    for (const side of sides) box(flow, ice, side*.03,-.123,.039,.056,.278,.059).rotation.x = -.29;
+    halo(flow,0,-.116,0,1.23,'#42deff',.82);
+    const plants = group(base), reservoirs = group(base);
+    for (const side of sides) {
+      for (const lean of [-.57,0,.57]) {
+        mesh(plants,'OctahedronGeometry',[1,0], lean === 0 ? '#90cb50' : green,
+          side*.356 - lean*.131,.267,.224,[.069,.236,.07]).rotation.z = lean;
+      }
+      cylinder(reservoirs, bronze, side*.349,.21,.247,.129,.113,.38,9);
+      cylinder(reservoirs, ice, side*.349,.402,.247,.111,.111,.016,9);
+    }
+    pack(reservoirs); pack(plants); pack(flow);
+    hinge(s => s.released, (f,t) => {
+      handles.position.y = .68 + .194 * f;
+      handles.rotation.y = .22 + f*pi*1.5;
+      flow.visible = state.released;
+      flow.scale.x = 1 + .19 * Math.cos(t*9);
+      plants.visible = state.allocation === 'gardens';
+      reservoirs.visible = state.allocation === 'cisterns';
+    });
+  }
+
+  function nightWindow(base) {
+    const frame = group(base);
+    for (const side of sides) {
+      box(frame, blue, side * .47,.599,0,.115,1.2,.194);
+      cylinder(frame, gold, side * .47,.104,0,.143,.168,.172);
+    }
+    box(frame, bronze, 0,.286,0,1.21,.096,.289);
+    box(frame, '#203c63', 0,.801,0,.87,1.04,.157);
+    const vault = group(frame,0,1.186,0);
+    cylinder(vault, '#263d68', 0,0,0,.458,.458,.148,16).rotation.x = pi/2;
+    ring(vault, gold,0,0,0,.466,.067);
+    for (const side of sides) {
+      // The full brass armillary can be read from either bank.
+      const panel = group(vault);
+      panel.rotation.y = side === 1 ? 0 : pi;
+      ring(panel, bronze,0,0,.092,.31,.025);
+      box(panel, gold,0,0,.109,.032,.829,.041).rotation.z = -.76;
+      box(panel, gold,0,0,.109,.032,.829,.041).rotation.z = .81;
+      cylinder(panel, ice,0,0,.138,.132,.132,.051,8).rotation.x = pi/2;
+      if (!software) for (let i = 0; i < 7; i++) {
+        const a = 2 * pi * i / 7;
+        box(panel, honey,.37*Math.sin(a),.37*Math.cos(a),.11,.039,.051,.022).rotation.z = -.8;
+      }
+    }
+    halo(vault,0,0,.172,2.15,'#4dcbff',.73);
+    pack(frame);
+    const lantern = group(base, 0,.56,0);
+    cylinder(lantern, honey, 0,0,0,.158,.147,.364,6);
+    for (const y of [-.2,.204]) cylinder(lantern, bronze,0,y,0,.172,.19,.061,6);
+    halo(lantern, 0,0,.108,2.33,'#ff9223',.98);
+    pack(lantern);
+    hinge(s => s.windowLit, f => {
+      lantern.visible = state.windowLit;
+      lantern.position.z = .262;
+      lantern.position.y = .384 + .224 * f;
+    });
+  }
