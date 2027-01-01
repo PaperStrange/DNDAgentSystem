@@ -90,7 +90,10 @@ async function openCheckpoint(browser, chapter, phase, mode) {
     async function camera(name) {
       const {renderCount}=await info();
       await button(name).click();
-      await page.waitForFunction(count=>window.__campaignApp.map.diagnostics().renderCount>count,renderCount);
+      // An idle animation frame can arrive between the query and the click.
+      // With reduced motion the click itself may draw the only new frame.
+      const baseline=recording?(await info()).renderCount:renderCount;
+      await page.waitForFunction(count=>window.__campaignApp.map.diagnostics().renderCount>count,baseline);
       await ready();
     }
     await page.goto(base+'/?campaign='+campaign);
@@ -117,7 +120,7 @@ async function openCheckpoint(browser, chapter, phase, mode) {
       assert(moved>rev);
       await camera('map-overview');
       await page.waitForFunction(()=>window.__campaignApp.map.diagnostics().camera.overview);
-      assert(await page.locator('.scene-markers').isHidden());
+      await page.waitForFunction(()=>document.querySelector('.scene-markers')?.hidden===true);
       await shot('overview');
       await button('open-objectives').click();
       const active=(await journey.view()).objectives.filter(o=>!o.complete);
@@ -135,7 +138,7 @@ async function openCheckpoint(browser, chapter, phase, mode) {
       await assertFocused();
       await camera('zoom-in'); await camera('zoom-in');
       await assertFocused();
-      assert(await page.locator('.scene-markers').isVisible());
+      await page.locator('.scene-markers').waitFor({state:'visible'});
       await shot('focus');
       await camera('rotate-right');await assertFocused();
       if(recording)await shot('orbit');
