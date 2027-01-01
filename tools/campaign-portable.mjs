@@ -1,12 +1,14 @@
 // Package the real prologue as an offline document, with no accounts or server.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { zipSync, unzipSync } from 'fflate';
 import { CAMPAIGN, CONTENT_REVISION, MONSTER_DEFINITIONS, getEpisode } from '../server/campaign/content.mjs';
 import { SOLO_MEMBERS } from '../public/shared/reedwake.mjs';
 
-const destination = 'docs/design/evidence/beyond-reedwake/Play-Reedwake.zip';
+const directory = 'docs/design/evidence/beyond-reedwake/';
+const destination = directory + 'Play-Reedwake.zip';
 const text = path => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
 const uri = (path, mime) => 'data:' + mime + ';base64,' + readFileSync('public' + path).toString('base64');
 const assets = {};
@@ -94,7 +96,8 @@ const html = `<!doctype html>
 <script type="module">${script}</script>
 </body></html>\n`;
 const files = { 'Play.html': new Uint8Array(Buffer.from(html)), 'Credits.txt': new Uint8Array(Buffer.from(credits)) };
-if (process.argv.includes('--check')) {
+const check = process.argv.includes('--check');
+if (check) {
   const archive = unzipSync(readFileSync(destination));
   assert.deepEqual(Object.keys(archive), Object.keys(files));
   for (const [name, bytes] of Object.entries(files)) {
@@ -106,3 +109,9 @@ if (process.argv.includes('--check')) {
   writeFileSync(destination, archive);
   console.log('Wrote', destination, archive.length, 'bytes');
 }
+
+const sums = ['Play-Reedwake.zip', 'chapters.mp4'].map(file =>
+  createHash('sha256').update(readFileSync(directory + file)).digest('hex') + '  ' + file + '\n'
+).join('');
+if (check) assert.equal(text(directory + 'SHA256SUMS.txt'), sums, 'Download checksums changed');
+else writeFileSync(directory + 'SHA256SUMS.txt', sums);
