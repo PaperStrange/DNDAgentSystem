@@ -1,0 +1,2 @@
+# Keep legacy screenshot captures in Git and out of the downloadable source.
+e2e-shots export-ignore

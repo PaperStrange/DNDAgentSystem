@@ -1,6 +1,6 @@
 # Beyond Reedwake
 
-[Watch the three chapters](chapters.mp4) · [Run the game locally](../../../../README.md#run-locally) · [Return to the crossing](../reedwake/)
+[Download the three-chapter MP4](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/beyond-reedwake/chapters.mp4) · [Download the playable prologue](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/beyond-reedwake/Play-Reedwake.zip) · [Run the game locally](../../../../README.md#run-locally) · [Return to the crossing](../reedwake/)
 
 [![Rowan, Pip and Mira on Willowwake Raft Orchard](orchard.webp)](orchard.webp)
 
@@ -26,6 +26,14 @@ The first light counts toward the shared goal. Open **Goals** again to locate th
 [![Nine people and six creatures displayed in three chapter rows](travelers.webp)](travelers.webp)
 
 This separate studio lineup uses the game’s articulated figures. Each row shows the three residents and two creature designs of one chapter. Look for the rafter’s oar, the apprentice’s goggles and the skykeeper’s pointed hood while playing.
+
+## Play without a server
+
+Extract **Play-Reedwake.zip** and open **Play.html** in a recent desktop browser. The game includes all three solo heroes, narrative choices, combat, the ferry arrival, camp and chronicle export. Choose **Menu → World style** during play to compare the three treatments of the same scene. The edition uses the free prologue and keeps progress in memory. It ends on leaving, refreshing or 45 minutes of inactivity.
+
+The MP4 follows the saved cooperative campaign beyond the prologue. Download it and open it in a video player. For the playable cooperative campaign, use the [v4 source ZIP](https://github.com/PaperStrange/DNDAgentSystem/archive/refs/heads/codex/lantern-road-v4-beyond-reedwake.zip) and [local instructions](../../../../README.md#run-locally).
+
+Both downloads have [SHA-256 checksums](SHA256SUMS.txt). Run `npm run build:portable` in the repository root to rebuild the ZIP and checksums. Run `npm run test:portable` to compare the packaged files to a fresh build, then play through camp in Chromium with networking disabled.
 
 ## Reproduce the scenes
 
