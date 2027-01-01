@@ -178,9 +178,8 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
       }
     }
   }
-  // The water and valley share one backdrop plane in WebGL. The SVG path
-  // gets a solid basin and the same bridge cutouts with no shader dependency.
-  if(software)flat(orchard?'#305964':clock?'#173749':'#262345',width/2,height/2,width+15,height+15,-.33);
+  // In SVG, use the scene background through each gap. An oversize mesh has
+  // no depth buffer here and can paint over the bridge as the camera turns.
   const grain=kit.lowPower?1:1.5;
   function fruitTree(x,z,size) {
     const g=group(scenery,x,0,z), b=batch(g);
