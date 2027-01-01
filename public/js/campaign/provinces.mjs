@@ -65,15 +65,20 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
   }
   function lamp(x,z,h=1.16) {
     lamps.push([x,z]);
-    shapes.stamp('post',iron,x,h*.43,z,.071,h*.9,.071);
-    shapes.stamp('post',brass,x,h*.82,z,.17,.08,.17);
-    shine.stamp('post',clock?'#b2fcff':'#ffe59f',x,h,z,.122,h*.29,.122);
-    shapes.stamp('pine',timber,x,h*1.22,z,.226,h*.21,.226);
+    // A lamp sits beside a playable cell. It can disappear independently
+    // when the player rotates the board or a companion walks behind it.
+    const mast=group(scenery,x,0,z), pole=batch(mast);
+    pole.stamp('post',iron,0,h*.43,0,.071,h*.9,.071);
+    pole.stamp('post',brass,0,h*.82,0,.17,.08,.17);
+    cylinder(mast,bright(clock?'#b2fcff':'#ffe59f'),0,h,0,.122,.122,h*.29);
+    pole.stamp('pine',timber,0,h*1.22,0,.226,h*.21,.226);
     if(!software) {
-      trim.stamp('flower',gold,x,h*1.34,z,.043,.094,.043);
-      halo(fixed,x,h,z,1.85,lampColor,.91);
+      pole.stamp('flower',gold,0,h*1.34,0,.043,.094,.043);
+      halo(mast,0,h,0,1.85,lampColor,.91);
       halo(fixed,x,.16,z,2.46,lampColor,.37);
     }
+    pole.flush();
+    cutaways.push({node:mast,radius:.48,height:h*1.35});
   }
   function crossing(cell,x,z) {
     const {vertical,rails}=cell;
@@ -149,8 +154,14 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
         shapes.stamp('rock',pick(['#546734','#77853e','#897742']),x,.072,z,.7,.33+rng()*.26,.58,.05,rng()*tau,.14);
         if(!software)for(let i=0;i<4;i++)trim.stamp('flower',pick(foliage),x+rng()-.5,.41,z+rng()-.5,.082,.079,.074);
       }
+    } else if(block && sheltered(i,j)) {
+      // A low, banded coping at the edge of the hearth. A full-height
+      // parapet here would hide the campfire and the fifth player's feet.
+      shapes.stamp('box',clock?'#273942':'#454160',x,-.045,z,.995,.16,1);
+      for(const side of [-1,1])trim.stamp('box',brass,x,.044,z+.413*side,1,.018,.026);
+      trim.stamp('box',gold,x,.044,z,.133,.018,.133,0,.785,0);
     } else if(clock && block) {
-      const h=outer&&j===0?2.8:sheltered(i,j)?.18:outer?.81:.644;
+      const h=outer&&j===0?2.8:outer?.81:.644;
       shapes.stamp('box','#273942',x,h/2,z,.996,h,1);
       shapes.stamp('box','#786049',x,h,z,1.01,.087,1.006);
       if(!software) {
@@ -161,7 +172,7 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
           shine.stamp('box',j===0?'#ffb46b':'#63cddd',x,h*.55,z+.511*side,.51,h*.52,.023);
           for(const dx of [-.22,0,.22])trim.stamp('box',iron,x+dx,h*.55,z+.538*side,.033,h*.55,.039);
         }
-        if(!outer && !sheltered(i,j)) {
+        if(!outer) {
           const vertical=rows[j-1]?.[i]==='#'||rows[j+1]?.[i]==='#';
           trim.stamp('post',brass,x,.81,z,.085,1.049,.091,vertical?1.571:0,0,vertical?0:1.571);
           trim.stamp('post',gold,x,.81,z,.111,.093,.11,vertical?1.571:0,0,vertical?0:1.571);
@@ -317,6 +328,30 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
     for(const x of [1.5,6.5,11.5,15.5,18.5,23.5])lamp(x,8.44,1.27);
   }
   if(vigil) {
+    // Each lantern has its own inlaid wind rose, visible even before
+    // ignition. Thin rays keep the grid and illuminated movement area legible.
+    if(!software)for(const item of game.interactables || []) {
+      if(item.art!=='lantern')continue;
+      const {x,y}=item.position, cx=x+.5, cz=y+.5;
+      const circle=part(fixed,geometry('RingGeometry',.721,.745,40),bright('#d8b184'),cx,.023,cz);
+      circle.rotation.x=-Math.PI/2;
+      for(let n=0;n<16;n++){
+        const a=n*Math.PI/8, dx=Math.sin(a), dz=Math.cos(a);
+        const r=n%2?.815:.924;
+        trim.stamp('flower',n%2?'#dad8ca':'#ffbd69',cx+r*dx,.023,cz+r*dz,.061,.014,n%4===0?.412:n%2?.092:.231,0,a,0);
+        if(n%2===0)shine.stamp('flower','#ffe3a4',cx+.583*dx,.029,cz+.583*dz,.039,.012,.039);
+      }
+    }
+    // The sheltered side of each terrace catches alpine grass and blooms.
+    if(!software)for(const bank of [6,11,16,21])for(let j=3;j<=13;j++) {
+      if([5,8,11].includes(j))continue;
+      const x=bank+([6,16].includes(bank)?.901:.099),z=j+.5;
+      for(let i=0;i<10;i++){
+        const p=x+(rng()-.5)*.29,q=z+rng()-.5;
+        trim.stamp('reed',pick(['#69a1ab','#58a1ae','#7489ab']),p,.038,q,.033,.067+rng()*.196,.031,.11,rng()*tau,.306);
+        if(i%4===0)trim.stamp('flower',pick(['#dbb7e8','#ffe4ab','#b08bce']),p,.16,q,.081,.076,.065,.252,rng(),.192);
+      }
+    }
     // A broken rampart between terraces exposes the cloud deck below.
     for(const x of [6.77,11.21,16.77,21.21])for(const z of [4.84,11.96]) {
       lamp(x,z,1.428);
