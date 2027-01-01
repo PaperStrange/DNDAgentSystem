@@ -1,3 +1,4 @@
+import { campaignMedia } from './media.mjs';
 import { dioramaMap, dioramaReachable } from './diorama.mjs';
 import { drawStorybookTile, drawStorybookActor, drawStorybookMapScenery, drawStorybookPortrait, drawStorybookScene } from './storybook.mjs';
 import { drawTabletopTile, drawTabletopActor, drawTabletopPortrait, drawTabletopScene, drawTabletopMapScenery, drawCampScene, drawChapterScene, drawMapScenery, drawTargetCue, drawTile, drawActor, drawPortrait, loadCampaignArt } from '../campaign-art.mjs';
@@ -27,7 +28,7 @@ export function portrait(preset, size = 64, { visualStyle = 'pixel' } = {}) {
       const fallback = { oru: 'keeper', tavi: 'mender' }[preset] || preset;
       image.replaceWith(portrait(fallback, size, { visualStyle: 'tabletop' }));
     }, { once: true });
-    image.src = '/assets/campaign/reedwake/' + preset + '.webp';
+    image.src = campaignMedia('/assets/campaign/reedwake/' + preset + '.webp');
     return image;
   }
   const canvas = el('canvas'); canvas.width = size; canvas.height = size; canvas.setAttribute('aria-hidden', 'true');
