@@ -72,8 +72,18 @@ export function viewCamera(T, canvas, invalidate, callbacks) {
     follow();
     if (!overview && game.phase === 'exploration' && options.stage === 'play' &&
         center.x <= 4.5 && center.y >= 10 && game.objectives.every(o => !o.complete)) {
-      center.x += Math.min(4.55,width / zoom * .23);
-      center.y -= game.episode.id === 'crossing-light' ? Math.min(1.95,height / zoom * .13) : Math.min(3.2,height / zoom * .21);
+      if(game.episode.id==='crossing-light') {
+        center.x += Math.min(4.55,width / zoom * .23);
+        center.y -= Math.min(1.95,height / zoom * .13);
+      } else {
+        // The orchard starts in two rows. Look across them so the selection
+        // and both front faces remain distinct. Frame in screen directions
+        // so the party stays above the dock even on a narrow phone.
+        if(game.episode.id==='walking-orchard')azimuth=-.63;
+        const across=Math.min(3.45,view*width/height*.17), behind=Math.min(3.4,view*.26);
+        center.x+=across*Math.cos(azimuth)-behind*Math.sin(azimuth);
+        center.y-=across*Math.sin(azimuth)+behind*Math.cos(azimuth);
+      }
       aim();
     }
   }
@@ -199,5 +209,6 @@ export function viewCamera(T, canvas, invalidate, callbacks) {
     center(p) { if (game) { follow(p); announce(); } },
     dispose() { for (const [type,handler] of Object.entries(handlers)) canvas.removeEventListener(type,handler); },
     get active(){ return camera; },
+    get overview(){ return overview; },
   };
 }

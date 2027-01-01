@@ -19,7 +19,7 @@ export function guide(kit,scene,surface,project,reachable) {
   const outline = geometry('RingGeometry',.407,.503,32);
   function mesh(geo, tint, alpha) {
     const mat=own(new T.MeshBasicMaterial({color:tint,opacity:alpha,transparent:true,side:T.DoubleSide,
-      depthTest:false,depthWrite:false,toneMapped:false, fog:false}));
+      depthTest:true,depthWrite:false,toneMapped:false, fog:false}));
     const node=part(root,geo,mat,0,0,0);
     node.rotation.x=-Math.PI/2;
     node.renderOrder=11;
@@ -104,7 +104,7 @@ export function guide(kit,scene,surface,project,reachable) {
     const finished=game.objectives.length && game.objectives.every(o=>o.complete);
     const entries=[...game.npcs,...game.interactables,exit,...game.actors];
     put(target,entries.find(a=>a.id===selectionId && a.id!==chosen)?.position);
-    if(!opts.stage || opts.overview)return;
+    if(!opts.stage)return;
     for(const item of entries){
       if(item.dead || !item.position)continue;
       const selected=item.id===selectionId;
@@ -118,9 +118,11 @@ export function guide(kit,scene,surface,project,reachable) {
       }
     }
   }
-  function tick(heads) {
+  function tick(heads,overview) {
     if(!shown)return;
-    for(const {span,entity,height} of labels){
+    // Camera changes can occur between snapshots, including wheel zoom.
+    markers.hidden=overview;
+    if(!overview)for(const {span,entity,height} of labels){
       const actor=heads.find(h=>h.id===entity.id);
       const p=project(actor?{x:actor.x-.5,y:actor.z-.5}:entity.position,height);
       span.style.transform='translate('+Math.round(p.x)+'px,'+Math.round(p.y)+'px) translate(-50%,-100%)';

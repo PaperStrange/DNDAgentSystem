@@ -117,6 +117,7 @@ async function openCheckpoint(browser, chapter, phase, mode) {
       assert(moved>rev);
       await camera('map-overview');
       await page.waitForFunction(()=>window.__campaignApp.map.diagnostics().camera.overview);
+      assert(await page.locator('.scene-markers').isHidden());
       await shot('overview');
       await button('open-objectives').click();
       const active=(await journey.view()).objectives.filter(o=>!o.complete);
@@ -133,7 +134,9 @@ async function openCheckpoint(browser, chapter, phase, mode) {
       };
       await assertFocused();
       await camera('zoom-in'); await camera('zoom-in');
-      await assertFocused(); await shot('focus');
+      await assertFocused();
+      assert(await page.locator('.scene-markers').isVisible());
+      await shot('focus');
       await camera('rotate-right');await assertFocused();
       if(recording)await shot('orbit');
       assert.equal(await version(),moved,'locating a goal must leave the game unchanged');

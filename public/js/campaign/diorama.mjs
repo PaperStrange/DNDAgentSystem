@@ -177,7 +177,7 @@ export function dioramaMap(initialGame, initialOptions={}) {
         if(kind==='flame')node.scale.y=base*(1+Math.sin(elapsed*14)*.08);
         else if(kind==='float')node.position.y=Math.sin(elapsed*2)*.06;
       }
-      stage.guide.tick(heads);
+      stage.guide.tick(heads,rig.overview);
       if(!software && heads.length && (still || renderCount%(lowPower?12:3)===0))renderer.shadowMap.needsUpdate=true;
       if (scene.fog) {
         scene.fog.near=playing(options)?16:6.8;
