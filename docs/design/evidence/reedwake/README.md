@@ -1,6 +1,6 @@
 # A Light for the Crossing
 
-[Watch the solo prologue](gameplay.mp4) · [Follow a move through four views](four-views.mp4) · [Play locally](../../../../README.md#run-locally)
+[Download the prologue MP4](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/reedwake/gameplay.mp4) · [Download the four-view MP4](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/reedwake/four-views.mp4) · [Play offline](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/beyond-reedwake/Play-Reedwake.zip) · [Play locally](../../../../README.md#run-locally)
 
 ![Three travelers gathered around the fire on the title screen](welcome.webp)
 

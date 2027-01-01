@@ -1,3 +1,4 @@
+import { campaignMedia } from './campaign/media.mjs';
 import { crossingState, mooring } from './campaign/moments.mjs';
 // Lantern Road art: unchanged CC0 DungeonTileset II pixels on their native grid,
 // with a small authored outdoor vocabulary. Provenance: /assets/campaign/sources.json.
@@ -60,7 +61,7 @@ export function loadCampaignArt({ ImageClass = globalThis.Image } = {}) {
     const image = new ImageClass();
     image.onload = () => { atlas = image; resolve({ loaded: true, atlas }); };
     image.onerror = () => { loading = null; reject(new Error('Campaign atlas could not load')); };
-    image.src = ART.atlas;
+    image.src = campaignMedia(ART.atlas);
   });
   return loading;
 }

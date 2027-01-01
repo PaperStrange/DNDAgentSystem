@@ -1,3 +1,4 @@
+import { campaignMedia } from './media.mjs';
 import { newMoments, stepSeconds } from './moments.mjs';
 
 // No sound downloads or AudioContext until the player opts in. Keep the audio
@@ -55,7 +56,7 @@ function createMix(context) {
     bus.gain.setTargetAtTime(level, context.currentTime, duration);
   };
   for (const [name, bed] of Object.entries(beds)) {
-    fetch('/assets/campaign/sound/' + name + '.mp3', { signal: controller.signal })
+    fetch(campaignMedia('/assets/campaign/sound/' + name + '.mp3'), { signal: controller.signal })
       .then(response => {
         if (!response.ok) throw new Error('Missing sound');
         return response.arrayBuffer();

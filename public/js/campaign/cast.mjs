@@ -1,3 +1,4 @@
+import { campaignMedia } from './media.mjs';
 import { committedSteps, stepSeconds } from './moments.mjs';
 import { traveler } from './travelers.mjs';
 
@@ -33,7 +34,7 @@ function modelLibrary(T, invalidate) {
     imports ??= Promise.all([import('../../vendor/three/addons/loaders/GLTFLoader.js'), import('../../vendor/three/addons/utils/SkeletonUtils.js')]);
     try {
       const [response, [{ GLTFLoader }, { clone }]] = await Promise.all([
-        fetch('/assets/campaign/reedwake/' + name + '.glb', { signal: abort.signal }), imports,
+        fetch(campaignMedia('/assets/campaign/reedwake/' + name + '.glb'), { signal: abort.signal }), imports,
       ]);
       if (!response.ok) throw new Error('Unavailable miniature');
       const { scene, animations } = await new GLTFLoader().parseAsync(await response.arrayBuffer(), '');

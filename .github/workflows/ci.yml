@@ -119,6 +119,27 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Verify the download and play from a file with networking disabled
+        run: npm run test:portable
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: portable-diagnostics
+          path: test-results/portable/
+          if-no-files-found: warn
+          retention-days: 7
+
   art-lab:
     runs-on: ubuntu-latest
     timeout-minutes: 10
