@@ -33,6 +33,8 @@
     "test:campaign-browser": "node tools/campaign-ui-smoke.mjs",
     "test:art-lab": "node tools/art-lab-smoke.mjs",
     "test:chapters": "node tools/campaign-chapters.mjs",
+    "build:portable": "node tools/campaign-portable.mjs",
+    "test:portable": "node tools/campaign-portable.mjs --check && node tools/showcase-smoke.mjs --portable",
     "test:showcase": "node tools/showcase-smoke.mjs",
     "sim:campaign": "node tools/campaign-sim.mjs"
   },

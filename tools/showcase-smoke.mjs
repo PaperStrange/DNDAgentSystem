@@ -3,34 +3,47 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join,resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { unzipSync } from 'fflate';
 import { chromium } from 'playwright';
 import { createBrowserJourney } from './campaign-browser-driver.mjs';
 import { auditCampaignAccessibility } from './campaign-accessibility.mjs';
 
-const probe=createServer();
-await new Promise((resolve,reject)=>probe.once('error',reject).listen(0,'127.0.0.1',resolve));
-const port=probe.address().port;
-await new Promise(resolve=>probe.close(resolve));
-const base='http://127.0.0.1:'+port;
-const dir=resolve(process.env.DND_SHOWCASE_DIR||'test-results/showcase');
+const portable=process.argv.includes('--portable');
+const dir=resolve(process.env.DND_SHOWCASE_DIR||(portable?'test-results/portable':'test-results/showcase'));
 const data=await mkdtemp(join(tmpdir(),'reedwake-'));
 await mkdir(dir,{recursive:true});
 const start=Date.now(),checks=[],messages=[];
 const recording=process.env.DND_RECORD_SHOWCASE==='1';
-const reduced=process.env.DND_STILL_SHOWCASE==='1';
-const server=spawn(process.execPath,['tools/showcase.mjs'],{
-  env:{...process.env,DND_DATA_DIR:data,DND_PORT:String(port),DND_OFFLINE:'1',DND_PAYMENTS_ENABLED:'0',DND_ENABLE_LEGACY:'0'},
-  stdio:['ignore','pipe','pipe'],
-});
-let output='',browser,page,context;
-for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{output=(output+chunk).slice(-4096);});
+const reduced=process.env.DND_STILL_SHOWCASE==='1'||portable;
+let output='',browser,page,context,server;
+async function openGame() {
+  if(portable) {
+    const zip=process.env.DND_PORTABLE_ZIP||'docs/design/evidence/beyond-reedwake/Play-Reedwake.zip';
+    const files=unzipSync(await readFile(zip));
+    assert.deepEqual(Object.keys(files).sort(),['Credits.txt','Play.html']);
+    const path=join(data,'Play.html');
+    await writeFile(path,files['Play.html']);
+    return pathToFileURL(path).href;
+  }
+  const probe=createServer();
+  await new Promise((resolve,reject)=>probe.once('error',reject).listen(0,'127.0.0.1',resolve));
+  const port=probe.address().port;
+  await new Promise(resolve=>probe.close(resolve));
+  server=spawn(process.execPath,['tools/showcase.mjs'],{
+    env:{...process.env,DND_DATA_DIR:data,DND_PORT:String(port),DND_OFFLINE:'1',DND_PAYMENTS_ENABLED:'0',DND_ENABLE_LEGACY:'0'},
+    stdio:['ignore','pipe','pipe'],
+  });
+  for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{output=(output+chunk).slice(-4096);});
+  return 'http://127.0.0.1:'+port;
+}
 const progress=label=>{checks.push(label);console.log(label,Math.round((Date.now()-start)/1000)+'s');};
 const button=id=>page.locator('[data-focus="'+id+'"]');
 const diag=()=>page.evaluate(()=>window.__campaignApp.map.diagnostics());
-const mix=()=>page.evaluate(async()=>(await import('/js/campaign/audio.mjs')).soundtrack.diagnostics());
+const mix=()=>page.evaluate(async()=>window.__campaignApp.audioDiagnostics?.()??(await import('/js/campaign/audio.mjs')).soundtrack.diagnostics());
 async function shot(name,audit=false){
   await page.evaluate(()=>document.fonts.ready);
   await page.screenshot({path:join(dir,name+'.png'),timeout:45000});
@@ -46,7 +59,8 @@ async function ready(count=3){
   },count,{timeout:60000});
 }
 try {
-  for(let n=0;n<=120;n++) {
+  const base=await openGame();
+  for(let n=0;!portable && n<=120;n++) {
     if(server.exitCode!==null || n===120)throw new Error('Showcase startup failed '+output);
     try{if((await fetch(base+'/api/campaign-features')).ok)break;}catch{}
     await new Promise(resolve=>setTimeout(resolve,100));
@@ -54,21 +68,34 @@ try {
   browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,
     args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const viewport={width:1440,height:900};
-  context=await browser.newContext({viewport,locale:'en-US',serviceWorkers:'allow',reducedMotion:reduced?'reduce':'no-preference',
+  context=await browser.newContext({viewport,locale:'en-US',offline:portable,serviceWorkers:portable?'block':'allow',reducedMotion:reduced?'reduce':'no-preference',
     ...(recording?{recordVideo:{dir,size:viewport}}:{})});
   page=await context.newPage();
   page.setDefaultTimeout(35000);
   page.on('pageerror',error=>messages.push(error.message));
   page.on('console',msg=>{if(msg.type()==='error')messages.push(msg.text().slice(0,240));});
+  if(portable) {
+    page.on('request',r=>{if(!/^(data|blob):/.test(r.url()) && r.url()!==base)messages.push(r.url().slice(0,150));});
+    page.on('websocket',socket=>messages.push(socket.url()));
+  }
   await page.goto(base);
-  await page.waitForFunction(()=>navigator.serviceWorker.controller && window.__campaignApp?.state.soloAvailable);
+  await page.waitForFunction(portable=>(portable || navigator.serviceWorker.controller) && window.__campaignApp?.state.soloAvailable,portable);
+  if(portable) {
+    assert.equal(await page.locator('[data-focus="sign-in"],[data-focus="create-campaign"],[data-focus="join-campaign"]').count(),0);
+    await button('nav-guide').click();
+    assert.match(await page.locator('dialog').innerText(),/map/);
+    await page.keyboard.press('Escape');
+    await button('offline-rules').click();
+    assert.match(await page.locator('dialog').innerText(),/SRD 5\.2\.1/);
+    await page.keyboard.press('Escape');
+  }
   await ready();
   const first=await diag();
   assert.equal(first.renderer,'webgl-three');
   assert.equal((await mix()).state,'silent');
   await shot('welcome',true);
   await button('toggle-sound').click();
-  await page.waitForFunction(async()=>(await import('/js/campaign/audio.mjs')).soundtrack.diagnostics().loaded===3);
+  await page.waitForFunction(async()=>(window.__campaignApp.audioDiagnostics?.()??(await import('/js/campaign/audio.mjs')).soundtrack.diagnostics()).loaded===3);
   assert.equal((await mix()).state,'running');
   await button('try-solo').click();
   await page.waitForFunction(()=>window.__campaignApp.state.view?.solo);
@@ -161,31 +188,41 @@ try {
   const game=await journey.view();
   assert(journal.includes(game.episode.summary.en));
   assert(journal.includes(game.chronicle.find(e=>e.args.targetId==='p0-keeper' && e.reply).reply.en));
-  // Lose the response *after* the server has restarted the game. The
-  // recovery button must read the new state without submitting reset twice.
-  const operations=[];
-  await page.route('**/api/solo',async route=>{
-    const op=route.request().postDataJSON().op;
-    operations.push(op);
-    if(op==='reset') {
-      const response=await route.fetch();
-      assert(response.ok());
-      return route.fulfill({status:200,contentType:'application/json',body:'{'});
-    }
-    return route.continue();
-  });
-  await button('solo-replay').click();
-  await button('refresh-party').click();
-  await page.waitForFunction(()=>window.__campaignApp.state.view.game.phase==='exploration');
-  await page.unroute('**/api/solo');
-  assert.deepEqual(operations,['reset','refresh']);
+  if(portable) {
+    assert.equal(await button('create-campaign').count(),0);
+    assert.equal(await page.evaluate(()=>window.__campaignApp.state.view.game.canAdvance),false);
+    await button('solo-replay').click();
+    await page.waitForFunction(()=>window.__campaignApp.state.view.game.phase==='exploration');
+  } else {
+    // Lose the response *after* the server has restarted the game. The
+    // recovery button must read the new state without submitting reset twice.
+    const operations=[];
+    await page.route('**/api/solo',async route=>{
+      const op=route.request().postDataJSON().op;
+      operations.push(op);
+      if(op==='reset') {
+        const response=await route.fetch();
+        assert(response.ok());
+        return route.fulfill({status:200,contentType:'application/json',body:'{'});
+      }
+      return route.continue();
+    });
+    await button('solo-replay').click();
+    await button('refresh-party').click();
+    await page.waitForFunction(()=>window.__campaignApp.state.view.game.phase==='exploration');
+    await page.unroute('**/api/solo');
+    assert.deepEqual(operations,['reset','refresh']);
+  }
   await ready();
   assert.equal((await diag()).crossing.ferry,false);
   assert.equal((await mix()).arrivals,1);
-  const keys=await page.evaluate(async()=>{const all=await caches.keys();return (await Promise.all(all.map(async k=>(await (await caches.open(k)).keys()).map(r=>r.url)))).flat();});
-  assert(keys.some(k=>k.endsWith('/js/campaign/diorama.mjs')));
-  assert(!keys.some(k=>/\/api\/|[?]/.test(k)));
-  progress('playthrough, one arrival, journal, replay, cache privacy');
+  if(portable) progress('offline playthrough, one arrival, journal and replay');
+  else {
+    const keys=await page.evaluate(async()=>{const all=await caches.keys();return (await Promise.all(all.map(async k=>(await (await caches.open(k)).keys()).map(r=>r.url)))).flat();});
+    assert(keys.some(k=>k.endsWith('/js/campaign/diorama.mjs')));
+    assert(!keys.some(k=>/\/api\/|[?]/.test(k)));
+    progress('playthrough, one arrival, journal, replay, cache privacy');
+  }
   await page.emulateMedia({reducedMotion:'reduce'});
   await button('rotate-left').click();
   const pose=(await diag()).camera;
@@ -232,7 +269,7 @@ try {
   throw e;
 } finally {
   try{await context?.close();await browser?.close();}finally{
-    if(server.exitCode===null) {
+    if(server?.exitCode===null) {
       server.kill('SIGTERM');
       await new Promise(resolve=>{const timer=setTimeout(()=>{server.kill('SIGKILL');resolve();},4000);server.once('exit',()=>{clearTimeout(timer);resolve();});});
     }
