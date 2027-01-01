@@ -1,6 +1,6 @@
 # The Lantern Road · 灯火之路
 
-Bring a ferry home at dusk. Ask Oru who should keep the oil, carry the ember across Reedwake and face the Wicklings on the far bank. Play the free prologue on your own or start a saved campaign with **2–5 friends**. The campaign continues through the Walking Orchard, Rain Clockhouse and Sky Seed Vigil. English and Simplified Chinese are available throughout.
+Bring a ferry home at dusk. Ask Oru who should keep the oil, carry the ember across Reedwake and face the Wicklings on the far bank. Play the free prologue on your own or start a saved campaign with a party of **2–5 players**. The campaign continues through the Walking Orchard, Rain Clockhouse and Sky Seed Vigil. English and Simplified Chinese are available throughout.
 
 This is **v4 · Beyond Reedwake** on [draft PR #4](https://github.com/PaperStrange/DNDAgentSystem/pull/4). It builds on [v3](https://github.com/PaperStrange/DNDAgentSystem/pull/3). See the [chapter plan](docs/plans/beyond-reedwake.md) and [implementation record](docs/reconstruction/implementation-status.md).
 
@@ -33,7 +33,7 @@ Choose **Goals** to locate a public objective or follow the suggestion above the
 
 ## Server options
 
-Use `npm start` for the standard campaign server. Set `DND_SOLO_PREVIEW=1` and `DND_ART_LAB=1` independently to offer either temporary mode. The default configuration has no merchant checkout. To exercise the full pack in an explicitly free invited pilot on a POSIX shell, run `DND_PILOT_FREE=1 DND_OFFLINE=1 npm start`.
+Use `npm start` for the standard campaign server. Set `DND_SOLO_PREVIEW=1` and `DND_ART_LAB=1` independently to offer either temporary mode. The default configuration has no merchant checkout. For a local playtest of all four chapters on a POSIX shell, run `DND_PILOT_FREE=1 DND_OFFLINE=1 npm start`. This enables free pilot access for invited parties on that server.
 
 `DND_PORT` changes the port. `DND_DATA_DIR` selects a private persistent save directory. Keep it outside the public web root and use one server process per database. The [working-copy backup](docs/checkpoints/reedwake-backup.md) protects development edits. Use [storage operations](docs/reconstruction/operations.md) for player saves.
 
