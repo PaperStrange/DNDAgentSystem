@@ -76,7 +76,7 @@ test('a concurrent recovery branch is never overwritten or implicitly merged',t=
   write('README.md','local changes');
   assert.throws(()=>checkpoint(root));
   assert.equal(git('rev-parse','origin/'+recovery),other);
-  assert.equal(git('show','refs/reedwake/last:README.md'),'local changes');
+  assert.equal(git('show','refs/lantern-road-v4/last:README.md'),'local changes');
 });
 
 test('unpublished commits outside the source list stay private and a fresh workspace detects unreviewed edits',t=>{
@@ -146,7 +146,7 @@ test('stopping an active watcher flushes the latest working copy exactly once',t
   const stop=watch({save:(_,options)=>checkpoint(root,options),log() {}});
   write('README.md','first interval');
   t.mock.timers.tick(30_000);
-  assert.equal(git('show','refs/reedwake/last:README.md'),'first interval');
+  assert.equal(git('show','refs/lantern-road-v4/last:README.md'),'first interval');
   assert.equal(git('show','origin/'+recovery+':README.md'),'baseline');
   write('README.md','last edits before closing');
   stop();
@@ -154,7 +154,7 @@ test('stopping an active watcher flushes the latest working copy exactly once',t
   t.mock.timers.tick(600_000);
   stop();
   assert.equal(git('show','origin/'+recovery+':README.md'),'last edits before closing');
-  assert.equal(git('rev-parse','origin/'+recovery),git('rev-parse','refs/reedwake/last'));
+  assert.equal(git('rev-parse','origin/'+recovery),git('rev-parse','refs/lantern-road-v4/last'));
 });
 
 test('network time is included in each ten-minute backup interval',t=>{

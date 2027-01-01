@@ -100,6 +100,17 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Play the solo crossing through camp, replay and graphics recovery
         run: npm run test:showcase
+      - name: Play and rejoin each later chapter with WebGL and software 3D
+        run: npm run test:chapters
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: beyond-reedwake-evidence
+          path: |
+            test-results/chapters/*.png
+            test-results/chapters/result.json
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -107,6 +118,27 @@ jobs:
           path: test-results/showcase/
           if-no-files-found: warn
           retention-days: 14
+
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Verify the download and play from a file with networking disabled
+        run: npm run test:portable
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: portable-diagnostics
+          path: test-results/portable/
+          if-no-files-found: warn
+          retention-days: 7
 
   art-lab:
     runs-on: ubuntu-latest

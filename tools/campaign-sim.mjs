@@ -16,7 +16,8 @@ import { createCharacter, WEAPONS } from '../server/campaign/rules.mjs';
 import { createPilotService } from '../server/pilot/service.mjs';
 import { alive, distance, key, paths, sight } from './campaign-navigation.mjs';
 
-export function runCampaignSimulation({ players = 2, composition, branch = 0, seed = 421, onProgress = () => {}, keepDirectory = false } = {}) {
+export function runCampaignSimulation({ players = 2, composition, branch = 0, seed = 421, onProgress = () => {}, keepDirectory = false,
+  displayNames = [], checkpointDirectory } = {}) {
   assert.ok([2, 3, 4, 5].includes(players));
   assert.ok(Number.isSafeInteger(seed) && seed > 0 && seed <= 0xffffffff);
   assert.ok(Number.isSafeInteger(branch) && branch >= 0 && branch <= 1);
@@ -37,7 +38,8 @@ export function runCampaignSimulation({ players = 2, composition, branch = 0, se
   const view = (account = accounts[0]) => service.snapshotForAccount(campaignId, account).game;
   const command = (account, t, payload = {}, expectedFailure = false) => {
     if (++commandCount > 6000) throw new Error('Simulation exceeded command budget: ' + JSON.stringify({ phase: view()?.phase, episode: view()?.episode, last: transcript.slice(-8) }));
-    const result = service.dispatch({ account, pid: 'pid-' + account, name: account }, { t: 'campaign:' + t, ...(campaignId ? { campaignId } : {}), ...payload });
+    const name = displayNames[accounts.indexOf(account)] || account;
+    const result = service.dispatch({ account, pid: 'pid-' + account, name }, { t: 'campaign:' + t, ...(campaignId ? { campaignId } : {}), ...payload });
     transcript.push({ account, t, ...payload, ok: result.ok, code: result.code, episode: result.view?.game?.episode?.index });
     if (!result.ok && !expectedFailure) throw new Error('Rejected simulation action: ' + JSON.stringify(transcript.at(-1)) + ' ' + result.err);
     return result;
@@ -298,6 +300,12 @@ export function runCampaignSimulation({ players = 2, composition, branch = 0, se
       if (need && me.hitDice.available > 0) act(account, { type: 'rest', kind: 'short', hitDice: 1 });
     }
   }
+  // Browser tests can reopen an actual service checkpoint at either end
+  // of a chapter. Never edit a save, teleport a hero or flag a goal here.
+  function checkpoint(chapter, stage) {
+    if (!checkpointDirectory || chapter.id === 'crossing-light') return;
+    store.db.prepare('VACUUM INTO ?').run(join(checkpointDirectory, chapter.id + '-' + stage + '.sqlite'));
+  }
   try {
     setup();
     const created = command(accounts[0], 'create', { uiLocale: 'en', narrationLocale: branch ? 'zh-CN' : 'en' });
@@ -317,6 +325,7 @@ export function runCampaignSimulation({ players = 2, composition, branch = 0, se
     for (let index = 0; index < CAMPAIGN.episodes.length; index++) {
       const chapter = CAMPAIGN.episodes[index], priorCombat = combatCount, priorCommands = commandCount;
       assert.equal(view().episode.index, index);
+      checkpoint(chapter, 'start');
       for (const target of [...chapter.npcs, ...chapter.interactables]) {
         travel(target.position);
         const selected = target.choices[branch % target.choices.length];
@@ -351,6 +360,7 @@ export function runCampaignSimulation({ players = 2, composition, branch = 0, se
       }
       assert.ok(view().objectives.every(objective => objective.complete), chapter.id + ' has unfinished objectives');
       travel(chapter.exit.position);
+      checkpoint(chapter, 'finish');
       act(accounts[0], { type: 'interact', targetId: 'exit' });
       assert.deepEqual(view().completedEpisodes, CAMPAIGN.episodes.slice(0, index + 1).map(episode => episode.id));
       checkPrivacy(); reload();

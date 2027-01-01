@@ -1,16 +1,28 @@
 # The Lantern Road · 灯火之路
 
-Bring a ferry home at dusk. Ask Oru who should keep the oil, carry the ember across Reedwake and face the Wicklings on the far bank. Play the free prologue on your own or start a saved campaign with **2–5 friends**. The campaign continues through the Walking Orchard, Rain Clockhouse and Sky Seed Vigil. English and Simplified Chinese are available throughout.
+Bring a ferry home at dusk. Ask Oru who should keep the oil, carry the ember across Reedwake and face the Wicklings on the far bank. Play the free prologue on your own or start a saved campaign with a party of **2–5 players**. The campaign continues through the Walking Orchard, Rain Clockhouse and Sky Seed Vigil. English and Simplified Chinese are available throughout.
 
-This is the **v3 Reedwake branch** on [draft PR #3](https://github.com/PaperStrange/DNDAgentSystem/pull/3), built on the separate v2 branch. See the [showcase plan](docs/plans/reedwake-showcase.md) and [implementation record](docs/reconstruction/implementation-status.md).
+This is **v4 · Beyond Reedwake** on [draft PR #4](https://github.com/PaperStrange/DNDAgentSystem/pull/4). It builds on [v3](https://github.com/PaperStrange/DNDAgentSystem/pull/3). See the [chapter plan](docs/plans/beyond-reedwake.md) and [implementation record](docs/reconstruction/implementation-status.md).
 
-[![Rowan, Pip and Mira beside the fire at the playable crossing](docs/design/evidence/reedwake/campfire.webp)](docs/design/evidence/reedwake/)
+## Play or watch
 
-[Watch the crossing](docs/design/evidence/reedwake/gameplay.mp4) · [Watch four views share one encounter](docs/design/evidence/reedwake/four-views.mp4) · [See the gameplay captures and checks](docs/design/evidence/reedwake/)
+[**Download the offline prologue**](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/beyond-reedwake/Play-Reedwake.zip) · [**Download the 55-second showcase**](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/beyond-reedwake/chapters.mp4) · [**Download the v4 source**](https://github.com/PaperStrange/DNDAgentSystem/archive/refs/heads/codex/lantern-road-v4-beyond-reedwake.zip)
+
+Extract **Play-Reedwake.zip** and open **Play.html** in a recent desktop browser. Choose **Play Reedwake** to lead Rowan, Pip and Mira. No installation, account or network connection is required. Use **Menu → World style** to change the scene while you play. Download your chronicle at camp. Leaving, reloading or going 45 minutes without an action ends the session.
+
+The showcase is a 1440 × 900 MP4 of the three later chapters. Open it in a video player after downloading. For a saved campaign with friends, extract the source ZIP and follow [Run locally](#run-locally).
+
+解压 **Play-Reedwake.zip**，用新版桌面浏览器打开 **Play.html**。在右上角选择中文，点击 **启程去苇醒渡口**。离线序章不保存进度，可在营地下载冒险纪事。完整合作战役需要[在本地运行](#run-locally)。
+
+[![Rowan and the party approach the crossing in Willowwake Raft Orchard](docs/design/evidence/beyond-reedwake/orchard.webp)](docs/design/evidence/beyond-reedwake/)
+
+[See the three chapters and the new cast](docs/design/evidence/beyond-reedwake/)
+
+[Download the crossing video](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/reedwake/gameplay.mp4) · [Download the four-view comparison](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/reedwake/four-views.mp4) · [See the prologue gallery](docs/design/evidence/reedwake/)
 
 ## Run locally
 
-Use **Node 22.13 or newer** with built-in SQLite. From the v3 checkout, run these commands.
+Use **Node 22.13 or newer** with built-in SQLite. From the v4 checkout, run these commands.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
@@ -27,9 +39,11 @@ Open [localhost:3000](http://localhost:3000). The showcase enables the two tempo
 
 Choose **Menu → World style** to switch between **3D at dusk**, **Pixel fantasy** and **Illustrated tabletop**. Each player controls their own presentation. In 3D, drag to pan, pinch or scroll to zoom, and use Q/E or Shift-drag to rotate. Select the compass to return to the current hero. The map button fits the whole board. Arrow keys select tiles and Enter activates them. The setting for reduced motion follows the device. Enable sound when ready and adjust music and effects separately.
 
+Choose **Goals** to locate a public objective or follow the suggestion above the action bar. Finding a person, object or opponent leaves the party in place. Walk to the target to act. The guide tracks unfinished steps, including each terrace lamp. The final camp and downloaded chronicle recall the choices the party actually made.
+
 ## Server options
 
-Use `npm start` for the standard campaign server. Set `DND_SOLO_PREVIEW=1` and `DND_ART_LAB=1` independently to offer either temporary mode. The default configuration has no merchant checkout. To exercise the full pack in an explicitly free invited pilot on a POSIX shell, run `DND_PILOT_FREE=1 DND_OFFLINE=1 npm start`.
+Use `npm start` for the standard campaign server. Set `DND_SOLO_PREVIEW=1` and `DND_ART_LAB=1` independently to offer either temporary mode. The default configuration has no merchant checkout. For a local playtest of all four chapters on a POSIX shell, run `DND_PILOT_FREE=1 DND_OFFLINE=1 npm start`. This enables free pilot access for invited parties on that server.
 
 `DND_PORT` changes the port. `DND_DATA_DIR` selects a private persistent save directory. Keep it outside the public web root and use one server process per database. The [working-copy backup](docs/checkpoints/reedwake-backup.md) protects development edits. Use [storage operations](docs/reconstruction/operations.md) for player saves.
 
@@ -45,7 +59,7 @@ Use `npm start` for the standard campaign server. Set `DND_SOLO_PREVIEW=1` and `
 | AI narration | Optional descriptions over public authored facts; no authority over mechanics. Bounded requests reserve durable campaign quota before provider work, reject stale output and use authored bilingual fallback offline. |
 | Pilot payments | Optional host-funded Stripe Checkout for one resumable run; invited friends share access. Signed webhooks verify canonical payment details; duplicate delivery, refunds and disputes have durable handling. No redirect or test flag creates a paid grant. |
 | Pilot evidence | Explicit analytics consent, observed same-party return sessions, operator evidence/invoice workflows, privacy retention and gates calculated from stored facts. Unknown costs or observations stay unknown. |
-| Art and audio | Six animated miniatures and matching portraits, a live 3D crossing, two alternative board styles, a software renderer and an opt-in score with river, campfire and action sounds. Human visual review remains open. |
+| Art and audio | Six rigged miniatures with matching portraits, nine additional people and six creature designs, four live 3D environments, two alternative board styles, a software renderer and an opt-in score with river, campfire and action sounds. Human visual review remains open. |
 
 ## Optional model configuration
 
@@ -66,7 +80,10 @@ npm run auth
 node tools/security-test.mjs
 npm run test:browser            # retained prototype/browser lifecycle regressions
 npm run test:campaign-browser   # current original campaign browser journey
+npm run build:portable          # regenerate the offline ZIP after gameplay, interface or art changes
+npm run test:portable           # verify the archive and play from Play.html with networking disabled
 npm run test:showcase           # solo to camp, replay, sound, styles, recovery and worker privacy
+npm run test:chapters           # later chapters, WebGL and software 3D, rejoin and bilingual chronicles
 npm run test:art-lab            # four live renderers over one temporary rules-engine scenario
 node tools/ci-gate/selftest.mjs
 ```

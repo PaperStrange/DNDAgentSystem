@@ -344,6 +344,13 @@ details[open] > summary { color: var(--amber-bright) }
 .milestone-hero .lantern-seal { width: 92px; margin: 0 auto 13px }
 .outro { font-size: 1.22rem; text-wrap: pretty }
 .camp-summary { margin-top: 18px; font-style: italic; font-size: 1.1rem; color: var(--amber) }
+.memory-heading { margin-top: 22px; font-size: 1.05rem; color: var(--amber-bright) }
+.camp-memories { padding: 0; margin: 12px 0 0; text-align: start; list-style: none }
+.camp-memories li {
+  display: flex; align-items: start; gap: 12px; padding-block: 10px;
+  line-height: 1.35; border-top: 1px solid #af90595e; text-wrap: pretty;
+}
+.camp-memories .icon { margin-top: .1em }
 .milestone-hero .button-row { margin-top: 22px }
 .ending-actions { display: grid; gap: 10px; text-align: center }
 .ending-actions p { margin-bottom: 4px }
@@ -581,6 +588,9 @@ details[open] > summary { color: var(--amber-bright) }
 .dialogue-choices .btn, .objective-item { display: flex; gap: 12px; justify-content: flex-start; align-items: center; text-align: left; line-height: 1.32 }
 .objective-item:not(.btn) { padding: 9px 16px; border: 1px solid transparent }
 .objective-item.complete, .objective-item.complete .icon { color: var(--sage) }
+.objective-guide > :last-child { margin-top: 16px }
+.objective-detail { display: block; margin-top: 2px; color: var(--amber-bright); font-size: .97rem; font-weight: 500 }
+.objective-item[aria-current] { border-color: var(--amber); background: linear-gradient(110deg,#544426,#213633) }
 .menu-help > p { color: var(--muted) }
 .privacy-settings, .form-stack { display: grid; gap: 14px }
 .auth-tabs { display: flex; gap: 10px }

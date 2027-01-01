@@ -16,7 +16,7 @@ function worker({ offline = false, installFails = false } = {}) {
   const self = { location: { origin: 'https://game.example' }, addEventListener: (type, fn) => listeners.set(type, fn),
     skipWaiting: async () => { skippedWaiting = true; }, clients: { claim: async () => {} } };
   vm.runInNewContext(source, { self, URL, Request, Response,
-    caches: { open: async () => cache, keys: async () => ['dnd-shell-v3','lantern-road-shell-old','lantern-road-shell-v1','lantern-road-shell-v2','another-app'], delete: async key => deleted.push(key) },
+    caches: { open: async () => cache, keys: async () => ['dnd-shell-v3','lantern-road-shell-old','lantern-road-shell-v1','lantern-road-shell-v2','lantern-road-shell-v3','lantern-road-shell-v4','another-app'], delete: async key => deleted.push(key) },
     fetch: async request => {
       fetched.push(request.url);
       if (offline) throw new Error('offline');
@@ -78,7 +78,7 @@ test('activation clears old product caches without deleting other applications',
   const w = worker(); let task;
   w.listeners.get('activate')({waitUntil:value=>{task=value;}});
   await task;
-  assert.deepEqual(w.deleted,['dnd-shell-v3','lantern-road-shell-old','lantern-road-shell-v1','lantern-road-shell-v2']);
+  assert.deepEqual(w.deleted,['dnd-shell-v3','lantern-road-shell-old','lantern-road-shell-v1','lantern-road-shell-v2','lantern-road-shell-v3','lantern-road-shell-v4']);
 });
 
 test('a failed shell upgrade rejects installation and keeps the working worker', async () => {
@@ -91,4 +91,14 @@ test('a failed shell upgrade rejects installation and keeps the working worker',
   healthy.listeners.get('install')({ waitUntil: value => { task = value; } });
   await task;
   assert.equal(healthy.skippedWaiting, true);
+});
+
+test('campaign media and chapter modules resolve through the public shell', async () => {
+  const w=worker();
+  for(const module of ['media','goals','landmarks','provinces','travelers']){
+    const url='https://game.example/js/campaign/'+module+'.mjs';
+    const served=await w.dispatch(new Request(url));
+    assert.equal(served?.status,200);
+    assert.ok(w.writes.includes(url));
+  }
 });

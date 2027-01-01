@@ -1,5 +1,21 @@
 # The Lantern Road · Implementation status
 
+## Beyond Reedwake v4 · 2027-01-01
+
+[Draft PR #4](https://github.com/PaperStrange/DNDAgentSystem/pull/4) builds on the v3 branch at `092d38c`. The [chapter plan](../plans/beyond-reedwake.md) covers the [orchard, clockhouse and high terraces](../design/evidence/beyond-reedwake/). The later episodes use the existing cooperative campaign and entitlement checks. **Try Solo** still ends at the first camp.
+
+The guide locates all 24 public objectives across four episodes. It follows living enemies, advances through separate stops and updates when another member acts. Choices come from the viewing player's saved snapshot. The final fire and chronicle recall the recorded decisions in English or Simplified Chinese. The three new environments include nine residents, six creature designs and landmarks that follow story progress.
+
+| Check | Evidence |
+| --- | --- |
+| Regression suite | 497 local tests passed with Node 24.22.3. The shared contract type check, content validation and eight workflow self-checks passed. |
+| [Offline prologue](../../README.md#play-or-watch) | The portable ZIP contains Play.html and credits. Chromium played the crossing with no server, including audio, combat, a chronicle download, replay, switching styles and recovery from graphics loss. The hosted cooperative campaign keeps its normal save and pack rules. |
+| Later chapters | A three-person journey with seed 901 made 390 service commands. Chromium opened six disposable saves in both WebGL and software 3D. All 12 sessions passed, including keyboard travel, objective focus, three story interactions, rejoining, camp transitions and narrow Chinese chronicle checks. |
+| Gameplay commit | [All six CI jobs passed on `fa47610`](https://github.com/PaperStrange/DNDAgentSystem/actions/runs/53072438196). The browser campaign finished all four episodes through level 3. The four comparison views shared movement, attack damage, initiative and reset in WebGL and software 3D. |
+| Review | [Gameplay and cast](../design/evidence/beyond-reedwake/) · [Latest branch checks](https://github.com/PaperStrange/DNDAgentSystem/actions/workflows/ci.yml?query=branch%3Acodex%2Flantern-road-v4-beyond-reedwake) · [Recovery notes](../checkpoints/v4-resume.md) |
+
+Automated checks cannot establish first-time pacing, visual preference or performance on physical phones. Native packaging, balance sessions, merchant launch and participant approval remain separate work.
+
 ## Reedwake v3 · 2026-12-30
 
 [Draft PR #3](https://github.com/PaperStrange/DNDAgentSystem/pull/3) implements the [Reedwake showcase](../plans/reedwake-showcase.md) on `codex/lantern-road-v3-reedwake`. It builds on v2. [Play locally](../../README.md#run-locally) or [review the two gameplay videos](../design/evidence/reedwake/).
