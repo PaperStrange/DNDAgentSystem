@@ -46,6 +46,7 @@ void main() {
 const water = `
 varying vec3 world;
 uniform float clock;
+uniform float district;
 uniform vec3 landing;
 uniform vec3 lantern;
 uniform vec3 ferry;
@@ -87,6 +88,16 @@ void main() {
     c += light * vec3(1.12,.38,.076)*(.07+smoothstep(.48,.73,lines)*1.85);
     c += vec3(.079,.129,.154)*(wake(lantern,w)+wake(ferry,w))*(.28+lines);
   }
+  if (district == 1.) {
+    c *= vec3(.78,1.42,.77);
+    float lights = lightTrail(vec3(6.82,.84,9.09),w)+lightTrail(vec3(17.31,.84,9.06),w)
+      +lightTrail(vec3(11.,.86,4.66),w)+lightTrail(vec3(11.99,.86,12.31),w);
+    c += lights * vec3(.99,.53,.13)*(.17+glint*2.81);
+  } else if(district == 2.) {
+    vec2 well = vec2(p.x<12.5 ? 11.:14., p.y<8.5 ? 6.:11.);
+    float d = length(p-well) + .087*w;
+    c += vec3(.068,.65,.95)*exp(-2.*d)*(.87+.49*cos(d*21.-clock*2.46));
+  }
   c = mix(c,vec3(.124,.126,.254),smoothstep(20.,65.,distance(cameraPosition,world))*.79);
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
@@ -94,10 +105,31 @@ void main() {
 }
 `;
 
-export function estuary(kit, parent, level) {
+// The terraces hang above a cloud deck. The fragments use the same world
+// coordinates as the cliffs, so turning the board preserves the valley.
+const valley = `
+varying vec3 world;
+uniform float clock;
+${noise}
+void main(){
+  vec2 p = world.xz * .192 + vec2(clock*.017,.005*clock);
+  float n = field(p)+.47*field(p*2.63)+.21*field(p*5.61);
+  vec3 night = vec3(.022,.016,.074);
+  vec3 cloud = mix(vec3(.051,.073,.21),vec3(.31,.263,.54),smoothstep(.69,1.322,n));
+  vec2 light = world.xz*1.54;
+  float speck = step(.906,hash(floor(light))) * (1.-smoothstep(.032,.159,distance(fract(light),vec2(.5))));
+  night += speck * vec3(1.48,.76,.27);
+  gl_FragColor = vec4(mix(night,cloud,smoothstep(.395,1.009,n)),1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+export function estuary(kit, parent, level, episode) {
   const { THREE:T, own, part, geometry, software } = kit;
   if (software) return { tick() {} };
-  const uniforms = { clock:{value:0}, landing:{value:new T.Vector3()}, lantern:{value:new T.Vector3()}, ferry:{value:new T.Vector3()} };
+  const district = episode==='walking-orchard'?1:episode==='rain-clockhouse'?2:0;
+  const terrace=episode==='sky-seed-vigil';
+  const uniforms = { district:{value:district}, clock:{value:0}, landing:{value:new T.Vector3()}, lantern:{value:new T.Vector3()}, ferry:{value:new T.Vector3()} };
   const vertexShader = `varying vec3 world;
     void main(){
       vec4 p = modelMatrix * vec4(position,1.);
@@ -111,8 +143,8 @@ export function estuary(kit, parent, level) {
   dome.frustumCulled = false;
   dome.renderOrder = 100;
   const river = part(parent,geometry('PlaneGeometry',162,162),own(new T.ShaderMaterial({
-    vertexShader, fragmentShader:water, uniforms,
-  })),10,level,6);
+    vertexShader, fragmentShader:terrace?valley:water, uniforms,
+  })),10,terrace?-4.86:level,6);
   river.rotation.x = -Math.PI/2;
   river.castShadow = river.receiveShadow = false;
   river.renderOrder = 90;

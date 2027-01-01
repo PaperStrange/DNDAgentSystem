@@ -1,4 +1,5 @@
 import { committedSteps, stepSeconds } from './moments.mjs';
+import { traveler } from './travelers.mjs';
 
 const code = actor => actor.art || actor.definitionId || actor.presetId || actor.classId || 'fighter';
 const model = actor => {
@@ -100,10 +101,11 @@ export function createCast(kit, root, lightModels, invalidate) {
 
   function add(data, position) {
     const mount = group(root,position.x+.5,deck(rows,position),position.y+.5);
-    const figure = data.kind === 'monster' ? lightModels.creature(mount,code(data)) : lightModels.human(mount,code(data),data.kind === 'npc');
+    const carving = traveler(kit,mount,data);
+    const figure = carving?.figure || (data.kind === 'monster' ? lightModels.creature(mount,code(data)) : lightModels.human(mount,code(data),data.kind === 'npc'));
     figure.scale.setScalar(data.kind === 'monster' ? 1 : 1.19);
     const actor = {
-      group:mount, data, figure, rigged:false, alive:true, model:model(data), time:0,
+      group:mount, data, figure, carving, rigged:false, alive:true, model:model(data), time:0,
       queue:[], position, pose:'', duration:0, face:0, action:null, playing:'', traveling:false,
     };
     if (!software && actor.model) library.dress(actor,actor.model);
@@ -166,7 +168,7 @@ export function createCast(kit, root, lightModels, invalidate) {
         }
       }
       actor.position = position;
-      if (actor.model === 'wickling' && data.dead && !actor.data.dead) actor.extinguish = .72;
+      if (data.kind === 'monster' && data.dead && !actor.data.dead) actor.extinguish = .72;
       if (reset || reduced || !data.dead) actor.extinguish = 0;
       actor.data = data;
       if (actor.ember) actor.ember.visible = !!game.supplies?.shared_ember && data.id === (game.me?.id || cast.find(a => a.kind==='player')?.id);
@@ -190,6 +192,11 @@ export function createCast(kit, root, lightModels, invalidate) {
     }
   }
   function animate(actor, pose, delta, reduced) {
+    if (actor.carving) {
+      actor.playing = pose;
+      actor.carving.animate(pose,actor.time,Math.max(0,actor.duration),reduced);
+      return;
+    }
     if (!actor.rigged || !actor.clips.size) {
       actor.figure.position.y = !reduced && pose !== 'down' ? Math.sin(actor.time * (pose === 'walk' ? 18 : 3)) * .018 : 0;
       actor.figure.rotation.z = pose === 'down' ? halfTurn * .48 : 0;
@@ -245,9 +252,9 @@ export function createCast(kit, root, lightModels, invalidate) {
       if (!actor.traveling) actor.duration -= dt;
       actor.group.rotation.y += shortest(actor.face - actor.group.rotation.y) * (reduced ? 1 : 1-Math.exp(-dt*19));
       animate(actor,pose,dt,reduced);
-      if (actor.model === 'wickling') {
+      if (actor.data.kind === 'monster') {
         actor.extinguish = reduced ? 0 : Math.max(0,(actor.extinguish || 0)-dt);
-        // Let the extinguished spirit settle, then clear the walkable tile.
+        // Let the defeated miniature settle, then clear the walkable tile.
         actor.group.visible = !actor.data.dead || actor.extinguish>0;
         if (actor.data.dead) actor.group.scale.setScalar(Math.min(1,actor.extinguish*3.2));
         else actor.group.scale.setScalar(1);
@@ -263,7 +270,7 @@ export function createCast(kit, root, lightModels, invalidate) {
   }
   function positions() {
     return [...members.values()].filter(a => a.data.kind !== 'npc').map(actor => ({
-      id:actor.data.id, hp:actor.data.hp, maxHp:actor.data.maxHp, position:{...actor.data.position}, model:actor.model,
+      id:actor.data.id, hp:actor.data.hp, maxHp:actor.data.maxHp, position:{...actor.data.position}, model:actor.model || actor.carving?.design,
       rigged:actor.rigged, animation:actor.playing, moving:actor.traveling,
       renderedPosition:{x:actor.group.position.x-.5,y:actor.group.position.z-.5},
     }));
@@ -271,7 +278,12 @@ export function createCast(kit, root, lightModels, invalidate) {
   return {
     sync, tick, heads, positions,
     targets:() => [...members.values()].filter(actor=>!actor.data.dead).map(a=>a.group),
-    diagnostics:library.diagnostics,
+    diagnostics:() => ({
+      ...library.diagnostics(),
+      travelers:[...members.values()].filter(a=>a.carving && a.group.visible).map(a=>({
+        id:a.data.id, design:a.carving.design, animation:a.playing,
+      })),
+    }),
     dispose(){ for (const actor of members.values()) library.undress(actor); members.clear(); library.dispose(); },
   };
 }

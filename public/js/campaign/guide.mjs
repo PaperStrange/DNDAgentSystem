@@ -1,5 +1,9 @@
 // A transparent ribbon outlines the area in reach. Open corners keep terrain
 // legible. Symbols distinguish people, story objects and opponents by shape.
+const markerHeight = {
+  'p0-lamp':2.86,'p1-marking-post':2.13,'p1-memory-tree':2.25,'p2-night-window':1.91,
+  'p3-west-light':1.89,'p3-middle-light':1.89,'p3-east-light':1.89,
+};
 const label = (text,lang) => typeof text === 'string' ? text : text?.[lang] || text?.en;
 export function guide(kit,scene,surface,project,reachable) {
   const { THREE:T,software,group,bright,part,geometry,own }=kit;
@@ -15,7 +19,7 @@ export function guide(kit,scene,surface,project,reachable) {
   const outline = geometry('RingGeometry',.407,.503,32);
   function mesh(geo, tint, alpha) {
     const mat=own(new T.MeshBasicMaterial({color:tint,opacity:alpha,transparent:true,side:T.DoubleSide,
-      depthTest:false,depthWrite:false,toneMapped:false, fog:false}));
+      depthTest:true,depthWrite:false,toneMapped:false, fog:false}));
     const node=part(root,geo,mat,0,0,0);
     node.rotation.x=-Math.PI/2;
     node.renderOrder=11;
@@ -96,27 +100,29 @@ export function guide(kit,scene,surface,project,reachable) {
       if(p)obj.position.set(p.x+.5,ground(p),p.y+.5);
     };
     put(focus,current?.position);put(hero,current?.position);put(cursor,selection);
-    const exit={id:'exit',name:opts.locale==='zh-CN'?'渡口':'Landing',position:game.map.exit?.position||game.map.exit};
+    const exit={id:'exit',name:game.episode.index?{en:'Road marker','zh-CN':'路标'}:{en:'Landing','zh-CN':'渡口'},position:game.map.exit?.position||game.map.exit};
     const finished=game.objectives.length && game.objectives.every(o=>o.complete);
     const entries=[...game.npcs,...game.interactables,exit,...game.actors];
     put(target,entries.find(a=>a.id===selectionId && a.id!==chosen)?.position);
-    if(!opts.stage || opts.overview)return;
+    if(!opts.stage)return;
     for(const item of entries){
       if(item.dead || !item.position)continue;
       const selected=item.id===selectionId;
       if(item.kind==='player') {
         if(item.downed || selected || item.hp<item.maxHp)mark(item,item.hp+'/'+item.maxHp,1.63,item.downed,selected);
       } else if(item.kind==='monster')mark(item,'◆ '+item.hp,1.02,true,selected);
-      else if(item===exit) {if(selected || finished)mark(item,'➤',2.48,false,selected);}
+      else if(item===exit) {if(selected || finished)mark(item,'➤',game.episode.index?1.86:2.48,false,selected);}
       else if(!item.resolved || selected) {
         const npc=game.npcs.includes(item);
-        mark(item,npc?'…':'✦',npc?1.63:item.id==='p0-lamp'?2.86:1.26,false,selected);
+        mark(item,npc?'…':'✦',npc?1.63:markerHeight[item.id]||1.26,false,selected);
       }
     }
   }
-  function tick(heads) {
+  function tick(heads,overview) {
     if(!shown)return;
-    for(const {span,entity,height} of labels){
+    // Camera changes can occur between snapshots, including wheel zoom.
+    markers.hidden=overview;
+    if(!overview)for(const {span,entity,height} of labels){
       const actor=heads.find(h=>h.id===entity.id);
       const p=project(actor?{x:actor.x-.5,y:actor.z-.5}:entity.position,height);
       span.style.transform='translate('+Math.round(p.x)+'px,'+Math.round(p.y)+'px) translate(-50%,-100%)';

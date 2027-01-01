@@ -10,9 +10,17 @@ const trails = [
   [15.1,4.8,17.7,7.5,1.1],[17.7,7.5,18.5,10.5,.76],[12,9.45,14.4,10.6,.77],
   [14.4,10.6,18.4,10.5,.84],
 ];
-function road(x,z) {
+const orchardTrails=[
+  [2.48,14,4.17,10.93,1.28],[4.17,10.93,5.4,8.36,.95],[5.4,8.36,7.22,8.5,1.08],
+  [5.4,8.36,3.1,5.81,.79],[3.1,5.81,3.22,2.11,.91],[3.1,5.81,7.86,4.39,.71],
+  [7.86,4.39,11.62,4.21,.77],[11.42,4.88,11.88,2.44,.83],[11.88,2.44,17.25,2.88,.78],
+  [17.25,2.88,17.93,7.89,.84],[17.01,8.57,22.14,6.21,.89],[18.21,8.2,22.3,10.49,1.11],
+  [22.21,10.3,22.61,15.28,.74],[11.45,11.77,11.72,13.47,1.01],[11.72,13.47,17.41,13.92,.84],
+  [17.41,13.92,21.88,15.36,.86],[11.72,13.47,4.03,11.18,.86],
+];
+function road(x,z,network=trails) {
   let nearest = 2;
-  for (const [a,b,c,d,r] of trails) {
+  for (const [a,b,c,d,r] of network) {
     if (x<Math.min(a,c)-1.8 || x>Math.max(a,c)+1.8 || z<Math.min(b,d)-1.8 || z>Math.max(b,d)+1.8) continue;
     const dx=c-a, dz=d-b, u=Math.min(1,Math.max(0,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
     nearest=Math.min(nearest,Math.sqrt((x-a-u*dx)**2+(z-b-u*dz)**2)/r);
@@ -30,8 +38,9 @@ function groundTexture(kit, game, border) {
   canvas.width = w*q; canvas.height = h*q;
   const ctx = canvas.getContext('2d');
   const pixels = ctx.createImageData(canvas.width,canvas.height);
-  const crossing = game.episode.id === 'crossing-light';
-  const turf = game.episode.id === 'rain-clockhouse' ? [90,107,120] : game.episode.id === 'sky-seed-vigil' ? [113,128,137] : [80,113,77];
+  const orchard = game.episode.id === 'walking-orchard';
+  const network = orchard ? orchardTrails : trails;
+  const turf = orchard ? [85,118,66] : [80,113,77];
   const sand = [168,128,98];
   const palette = new Float32Array((2+w*5)*(2+h*5));
   for(let i=0;i<palette.length;i++) palette[i]=rng();
@@ -42,7 +51,7 @@ function groundTexture(kit, game, border) {
   };
   for (let j=0,i=0;j<h*q;j++) for (let k=0;k<w*q;k++,i+=4) {
     const x=k/q-border, z=j/q-border, patches=noise(x,z,1.37), detail=noise(x,z,4.96);
-    const wear = crossing ? clamp((1.17-road(x,z)+edge(x,z)+(detail-.5)*.4)*1.93) : .18+.52*patches;
+    const wear = clamp((1.17-road(x,z,network)+edge(x,z)+(detail-.5)*.4)*1.93);
     const offset = (rng()-.5)*13 + (detail-.5)*31 + (patches-.5)*43;
     const rim = .62+.38*clamp(Math.min(x,z,w-border*2-x,h-border*2-z)*.79);
     for(let n=0;n<3;n++) pixels.data[i+n]=((1-wear)*turf[n]+sand[n]*wear+offset)*rim;
@@ -58,7 +67,7 @@ function groundTexture(kit, game, border) {
   }
   for (let i=0;i<1500;i++) {
     const x=rng()*game.map.width,z=rng()*game.map.height;
-    if (road(x,z)>1 || rng()<.38) continue;
+    if (road(x,z,network)>1 || rng()<.38) continue;
     const a=.025+rng()**2*.16,b=a*(.29+rng()*.45);
     ctx.fillStyle='rgba(39,29,39,.31)';
     ctx.beginPath();ctx.ellipse(x,z+.025,a,b,.15,0,Math.PI*2);ctx.fill();
@@ -72,7 +81,7 @@ function groundTexture(kit, game, border) {
 
 // Natural bank lines are shared by adjacent patches. Small scallops never
 // reach a playable tile center. Both bridge gaps remain entirely open.
-function banks(kit,root,game,wet,padding) {
+export function banks(kit,root,game,wet,padding) {
   const { THREE:T,own,part }=kit, {width,height}=game.map;
   const positions=[],uv=[],colors=[];
   const push=(p,tint) => {

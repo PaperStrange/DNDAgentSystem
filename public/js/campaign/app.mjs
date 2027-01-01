@@ -6,6 +6,7 @@ import { scene, portrait } from './canvas.mjs';
 import { createSoloClient } from './solo.mjs';
 import { createViewport } from './viewport.mjs';
 import { soundtrack } from './audio.mjs';
+import { campMemories, goalGuide, readyForExit } from './goals.mjs';
 import { campaignActionPayload } from '../../shared/campaign-contract.mjs';
 import { renderCampaignEvent, campaignRuleError, RULE_LABELS } from '../../shared/campaign-messages.mjs';
 
@@ -196,7 +197,7 @@ export function mountCampaignApp(root, net = new Net()) {
     opened.addEventListener('close', () => {
       opened.remove(); if (dialog === opened) dialog = null;
       requestAnimationFrame(() => {
-        if (dialog || destroyed) return;
+        if (dialog || destroyed || opened.dataset.returnToMap) return;
         if (!state.account && opened.querySelector('[data-auth-error]')) pendingIntent = null;
         const target = opener?.isConnected ? opener : openerKey ? [...root.querySelectorAll('[data-focus]')].find(node => node.dataset.focus === openerKey) : null;
         target?.focus({ preventScroll: true });
@@ -511,7 +512,7 @@ export function mountCampaignApp(root, net = new Net()) {
   }
   function targetsFor(action = state.action) {
     const current = game(); if (!current) return [];
-    if (action === 'interact') return [...current.npcs || [], ...current.interactables || [], ...(current.map?.exit ? [{ id: 'exit', name: t('nextChapter'), position: current.map.exit.position || current.map.exit }] : [])];
+    if (action === 'interact') return [...current.npcs || [], ...current.interactables || [], ...(current.map?.exit ? [{ id: 'exit', name: t(current.episode.id === 'sky-seed-vigil' ? 'finishVigil' : 'nextChapter'), position: current.map.exit.position || current.map.exit }] : [])];
     if (action === 'help') return (current.actors || []).filter(actor => actor.kind === 'monster' && !actor.dead && actor.hp > 0);
     if (action === 'potion' || action === 'initiative-swap') return (current.actors || []).filter(actor => actor.kind === 'player' && !actor.dead && (action !== 'initiative-swap' || actor.memberId !== state.view.me.id));
     if (action === 'attack') return (current.actors || []).filter(actor => actor.kind === 'monster' && !actor.dead && actor.hp > 0);
@@ -580,9 +581,11 @@ export function mountCampaignApp(root, net = new Net()) {
   }
   function showTarget(target) {
     if (!target?.position) return;
+    if (dialog) dialog.dataset.returnToMap = 'true';
     closeDialog(); clearAction();
     state.tile = target.position; state.targetId = target.id; state.action = 'move';
-    render(); world.center(target.position);
+    // Leave overview through the camera before the renderer rebuilds markers.
+    world.center(target.position); render();
     world.map.canvas.focus({ preventScroll: true });
   }
   function npcPortrait(id) {
@@ -592,6 +595,7 @@ export function mountCampaignApp(root, net = new Net()) {
     avatar.appendChild(playerPortrait(preset, 140)); return avatar;
   }
   function interactionDialog(target) {
+    if (target.id === 'exit' && !readyForExit(game())) return objectivesDialog();
     if (!adjacent(target)) {
       const box = openDialog(targetLabel(target), t('adjacentHint'));
       box.appendChild(button(t('locate'), () => showTarget(target), { className: 'wide primary', icon: 'center', key: 'find-target' }));
@@ -814,34 +818,55 @@ export function mountCampaignApp(root, net = new Net()) {
     const goal = game()?.privateGoal;
     if (goal) { const secret = el('details', 'private-goal'); secret.append(el('summary', '', t('privateGoal')), el('p', '', local(goal.title)), el('p', '', local(goal.description || goal.text)), el('p', 'small', t('privateHint'))); box.appendChild(secret); }
   }
-  function objectiveTarget(objective) {
-    const current = game();
-    if (!objective) return targetsFor('interact').find(item => item.id === 'exit');
-    if (objective.id === 'p0-clear') return current.actors.find(actor => actor.kind === 'monster' && !actor.dead);
-    const id = { 'p0-promise': 'p0-keeper', 'p0-carry': 'p0-ember', 'p0-light': 'p0-lamp' }[objective.id];
-    return targetsFor('interact').find(item => item.id === id);
-  }
+  const exitTarget = () => targetsFor('interact').find(item => item.id === 'exit');
   function nearbyTarget() {
-    const current = game();
-    return targetsFor('interact').find(item => adjacent(item) && (!item.resolved || item.checks?.some(check => check.available)) &&
-      (item.id !== 'exit' || current.objectives?.every(objective => objective.complete)));
+    const nearby = targetsFor('interact').filter(adjacent);
+    if (readyForExit(game())) {
+      const exit = nearby.find(item => item.id === 'exit');
+      if (exit) return exit;
+    }
+    return nearby.find(item => item.id !== 'exit' && (!item.resolved || item.checks?.some(check => check.available)));
   }
   function objectivesDialog() {
-    const current = game(), box = openDialog(t('objective'), local(current.episode.title));
+    const box = openDialog(t('objective'), local(game().episode.title));
+    const panel = el('div', 'objective-guide');
+    box.appendChild(panel);
+    fillGoals(panel);
+  }
+  function fillGoals(panel) {
+    const current = game(), { rows, next } = goalGuide(current);
+    const focus = panel.contains(document.activeElement) && document.activeElement.dataset.focus;
+    const scroll = dialog.scrollTop;
     const goals = el('div', 'objective-list');
-    for (const objective of current.objectives || []) {
-      const target = objectiveTarget(objective), label = local(objective.title || objective.text);
-      if (!objective.complete && target) {
-        const row = button(label, () => showTarget(target), { icon: 'center', className: 'objective-item', key: 'locate-' + objective.id });
-        row.title = t('locate') + ' · ' + targetLabel(target); goals.appendChild(row);
+    for (const step of rows) {
+      const { objective, target, done, total } = step;
+      const label = local(objective.title || objective.text);
+      if (target) {
+        const row = button(label, () => showTarget(target), { icon: target.kind === 'monster' ? 'crossed' : 'center', className: 'objective-item', key: 'locate-' + objective.id });
+        row.dataset.targetId = target.id;
+        row.title = t('locate') + ' · ' + targetLabel(target);
+        if (step === next) row.setAttribute('aria-current', 'step');
+        const detail = [step === next ? t('showNext') : '', targetLabel(target), total > 1 ? t('partsDone', { done, total }) : ''];
+        row.lastElementChild.appendChild(el('span', 'objective-detail', detail.filter(Boolean).join(' · ')));
+        goals.appendChild(row);
       } else {
         const row = el('div', 'objective-item' + (objective.complete ? ' complete' : ''));
-        row.append(glyph(objective.complete ? 'check' : 'lantern'), el('span', '', label)); goals.appendChild(row);
+        row.append(glyph(objective.complete ? 'check' : 'lantern'), el('span', '', label));
+        if (objective.complete) row.appendChild(el('span', 'visually-hidden', t('completed')));
+        goals.appendChild(row);
       }
     }
-    box.appendChild(goals);
-    if (current.objectives?.every(objective => objective.complete)) box.appendChild(button(t('showExit'), () => showTarget(objectiveTarget()), { className: 'primary wide', icon: 'arrow', key: 'locate-exit' }));
-    else if (current.episode.index === 0) box.appendChild(el('p', 'muted', t('objectiveTip')));
+    panel.replaceChildren(goals);
+    if (readyForExit(current)) panel.appendChild(button(t('showExit'), () => showTarget(exitTarget()), { className: 'primary wide', icon: 'arrow', key: 'locate-exit' }));
+    else panel.appendChild(el('p', 'muted', t('objectiveTip')));
+    // A party member may finish a goal or move a foe with this sheet open.
+    dialog.scrollTop = scroll;
+    if (focus) {
+      const same = [...panel.querySelectorAll('[data-focus]')].find(button => button.dataset.focus === focus);
+      const active = same || panel.querySelector('[aria-current]') || panel.querySelector('button') || dialog.querySelector('.dialog-close');
+      active.focus({ preventScroll: true });
+      active.scrollIntoView({ block: 'nearest' });
+    }
   }
   function clearFeedback() {
     clearTimeout(replyTimer); clearTimeout(eventTimer); replyId = null; lastEvent = null;
@@ -948,14 +973,14 @@ export function mountCampaignApp(root, net = new Net()) {
     if (state.targetPanel || state.moreActions) return null;
     const next = nearbyTarget();
     if (next) return button(t('interact') + ' · ' + targetLabel(next), () => interactionDialog(next), { icon: 'voice', className: 'action-instruction nearby-action', key: 'nearby-target' });
-    const remaining = current.objectives.filter(item => !item.complete);
-    const order = ['p0-carry', 'p0-promise', 'p0-clear', 'p0-light'];
-    const objective = order.map(id => remaining.find(item => item.id === id)).find(Boolean) || remaining[0];
-    const tip = { 'p0-carry': 'findEmber', 'p0-promise': 'findKeeper', 'p0-clear': 'findSparks', 'p0-light': 'findLamp' }[objective?.id];
+    const { next: step } = goalGuide(current);
     const opening = current.episode.index === 0 && !current.chronicle.some(item => item.key === 'rules.move' || item.key === 'story.choice');
-    const goal = !remaining.length ? t(current.episode.index === 0 ? 'ferryHere' : 'nextChapterHint') : opening ? t('firstLight') : tip ? t(tip) : local(objective.title);
-    const target = objectiveTarget(objective);
+    const departure = ['ferryHere', 'orchardExit', 'clockExit', 'vigilExit'][current.episode.index];
+    const done = readyForExit(current);
+    const goal = done ? t(departure || 'nextChapterHint') : opening ? t('firstLight') : step?.hint ? t(step.hint) : local(step?.objective.title) || t('objectivesShort');
+    const target = done ? exitTarget() : step?.target;
     const hint = button(goal, () => target ? showTarget(target) : objectivesDialog(), { icon: 'pennant', className: 'action-instruction', key: 'track-goal' });
+    if (target) hint.dataset.targetId = target.id;
     hint.title = t(target ? 'locate' : 'objectivesShort'); return hint;
   }
   function adventurePage() {
@@ -1013,7 +1038,27 @@ export function mountCampaignApp(root, net = new Net()) {
     hero.append(lanternSeal(), el('div', 'eyebrow', t(defeated ? 'storyRecap' : chapter.index === 0 ? 'prologueEnd' : 'chapterEnd')),
       el('h1', '', defeated ? t('defeatTitle') : completed ? t('campaignComplete') : local(chapter.title)),
       el('p', 'outro', defeated ? t('defeatCopy') : local(chapter.outro) || t('campRestCopy')));
-    if (!defeated && chapter.summary) hero.appendChild(el('p', 'camp-summary', local(chapter.summary)));
+    // Reedwake already has a decision-specific summary from the server.
+    const memories = campMemories(game());
+    if (completed && memories.length) {
+      const list = el('ol', 'camp-memories');
+      const icons = { 'road-charter': 'lantern', 'orchard-route': 'pennant', 'rain-allocation': 'hourglass', 'road-pattern': 'star' };
+      for (const { key, message } of memories) {
+        const item = el('li');
+        item.dataset.decision = key;
+        item.append(glyph(icons[key]), el('span', '', t(message)));
+        list.appendChild(item);
+      }
+      hero.append(el('h2', 'memory-heading', t('campChoices')), list);
+    } else if (!defeated) {
+      const decision = chapter.index > 0 && memories[0];
+      const summary = decision ? t(decision.message) : local(chapter.summary);
+      if (summary) {
+        const note = el('p', 'camp-summary', summary);
+        if (decision) note.dataset.decision = decision.key;
+        hero.appendChild(note);
+      }
+    }
     buttons.append(button(t('downloadChronicle'), downloadChronicle, { icon: 'tome', key: 'download-chronicle' }),
       button(t('journalShort'), journalDialog, { icon: 'pennant', key: 'open-journal' }));
     hero.appendChild(buttons); main.appendChild(hero);
@@ -1054,7 +1099,10 @@ export function mountCampaignApp(root, net = new Net()) {
     main.append(el('div', 'divider'), journal({ full: true })); return main;
   }
   function downloadChronicle() {
-    const text = [t('brand'), '', local(game()?.episode?.title), '', ...(game()?.chronicle || []).map(logText).filter(Boolean)].join('\n');
+    const memories = game().episode.index > 0 ? campMemories(game()).map(({ message }) => t(message)) : [];
+    const text = [t('brand'), '', local(game().episode.title), '',
+      ...(memories.length ? [t('campChoices'), ...memories, ''] : []),
+      ...game().chronicle.map(logText).filter(Boolean)].join('\n');
     const href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })); const link = el('a'); link.href = href; link.download = 'the-lantern-road-chronicle.txt'; link.click(); setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
   function render() {
@@ -1112,7 +1160,10 @@ export function mountCampaignApp(root, net = new Net()) {
     state.view = view; state.screen = 'campaign'; state.pending = false;
     if (!view.solo && view.me?.uiLocale) state.locale = normalizeLocale(view.me.uiLocale);
     state.error = ''; state.errorCode = '';
-    if (changedContext) closeDialog(); render();
+    if (changedContext) closeDialog();
+    const goals = dialog?.querySelector('.objective-guide');
+    if (goals) fillGoals(goals);
+    render();
   }
   net.onHello = message => {
     if (destroyed) return;
