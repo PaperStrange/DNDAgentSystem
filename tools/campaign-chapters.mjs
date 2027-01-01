@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -20,6 +20,11 @@ const chapters = [
   ['rain-clockhouse', 'p2-mountain','p2-apprentice', 'allocation','cisterns'],
   ['sky-seed-vigil', 'p3-lanterns','p3-west-light', 'pattern','warm-hearths'],
 ];
+const actions = {
+  'walking-orchard':['p1-memory-tree','remember-grafting-tree','grafted',true],
+  'rain-clockhouse':['p2-signal-drum','quiet-signal','silenced',true],
+  'sky-seed-vigil':['p3-west-light','prepare-west','lanterns',['west']],
+};
 const artifacts = resolve(process.env.DND_CHAPTER_SHOTS_DIR || 'test-results/chapters');
 const tmp = await mkdtemp(join(tmpdir(), 'lantern-chapters-'));
 const report = [], errors = [];
@@ -132,6 +137,23 @@ async function openCheckpoint(browser, chapter, phase, mode) {
       await camera('rotate-right');await assertFocused();
       if(recording)await shot('orbit');
       assert.equal(await version(),moved,'locating a goal must leave the game unchanged');
+      // Approach through the normal keyboard and use a real story choice.
+      // The west lantern must advance guidance without completing all three.
+      const [targetId,choiceId,field,value]=actions[id];
+      const localSite=state.interactables.find(s=>s.id===targetId);
+      await camera('center-map');
+      await journey.travel(localSite.position);await ready();
+      await camera('center-map');
+      await shot('before');
+      await journey.act(page,{type:'interact',targetId,choiceId});
+      await ready();
+      assert.deepEqual((await info()).landmarks[field],value);
+      if(recording)await delay(900);
+      await shot('after');
+      if(field==='lanterns') {
+        await button('open-objectives').click();
+        assert.equal(await button('locate-p3-lanterns').getAttribute('data-target-id'),'p3-middle-light');
+      }
     } else {
       if(!recording) {
         await page.reload(); await ready();
@@ -155,6 +177,11 @@ async function openCheckpoint(browser, chapter, phase, mode) {
         assert.equal(messages.length,expected.length);
         for(const message of messages)assert.match(message,/\p{Script=Han}/u);
         await shot('mobile-zh');
+        await notes.last().scrollIntoViewIfNeeded();
+        await shot('choices-zh');
+        const [file]=await Promise.all([page.waitForEvent('download'),button('download-chronicle').click()]);
+        const story=await readFile(await file.path(),'utf8');
+        for(const message of messages)assert(story.includes(message),'chronicle must preserve this decision');
       }
     }
     assert.deepEqual(errors,[]);
