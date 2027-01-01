@@ -18,11 +18,11 @@ const SUMMARY = content.CAMPAIGN_SUMMARY || { title: { en: 'The Lantern Road', '
   { id: 'vigil', level: 3, title: { en: 'The Sky-Seed Vigil', 'zh-CN': '守望天种' } },
 ] };
 
-export function mountCampaignApp(root, net = new Net()) {
+export function mountCampaignApp(root, net = new Net(), offline = null) {
   const storedLocale = (() => { try { return localStorage.getItem('lantern-road:locale'); } catch { return null; } })();
-  const state = { visualStyle: 'diorama', soloAvailable: false, previewPending: false, locale: normalizeLocale(storedLocale || navigator.language), account: null, screen: 'home', view: null,
+  const state = { visualStyle: 'diorama', soloAvailable: !!offline, previewPending: false, locale: normalizeLocale(storedLocale || navigator.language), account: null, screen: 'home', view: null,
     library: [], action: 'move', moreActions: false, targetPanel: false, spellId: '', featureId: '', featureMode: '', slotLevel: '', skill: 'perception', condition: 'blinded', damageType: 'radiant', useMagicInitiate: false, useInspiration: false, tacticalMind: false, freeMove: false, thrown: false, extraLightAttack: false, manualAllocation: false, allocation: {}, targetIds: [], weaponId: '', targetId: '', tile: null, pending: false, connected: false, error: '', errorCode: '', pilot: null, zoom: 72, mapScroll: null, overview: false };
-  const checkoutRequests = new Map(), solo = createSoloClient();
+  const checkoutRequests = new Map(), solo = offline?.client ?? createSoloClient();
   const isSolo = () => !!state.view?.solo;
   const hud = el('div', 'ui-layer');
   let replyId, replyTimer, renderFallback = false, lastEvent = null, eventTimer, reconnecting = false;
@@ -176,7 +176,7 @@ export function mountCampaignApp(root, net = new Net()) {
     if (dock) dock.setAttribute('aria-busy', String(pending));
     const status = hud.querySelector('[data-connection]');
     if (!status) return;
-    const key = isSolo() ? 'solo' : !state.connected ? 'reconnecting' : pending ? 'saving' : campaign() ? 'saved' : 'connected';
+    const key = offline ? 'offlineDemo' : isSolo() ? 'solo' : !state.connected ? 'reconnecting' : pending ? 'saving' : campaign() ? 'saved' : 'connected';
     if (status.dataset.connection === key) return;
     status.dataset.connection = key;
     status.replaceChildren(el('span', 'status-dot' + (key === 'reconnecting' || pending ? ' waiting' : '')), el('span', '', t(key)));
@@ -278,7 +278,7 @@ export function mountCampaignApp(root, net = new Net()) {
     const header = el('header', 'site-header');
     const nav = el('nav', 'header-nav'); nav.setAttribute('aria-label', t('navAdventure'));
     if (state.screen !== 'home') nav.appendChild(button(t('navAdventure'), showHome, { className: 'nav-link', icon: 'lantern', key: 'nav-home' }));
-    if (!isSolo()) {
+    if (!offline && !isSolo()) {
       for (const [screen, label, icon, fn] of [['library', 'navLibrary', 'tome', showLibrary], ['guide', 'navGuide', 'dice', showGuide]]) {
         const link = button(t(label), fn, { className: 'nav-link', key: 'nav-' + screen, icon });
         link.title = t(label);
@@ -290,12 +290,19 @@ export function mountCampaignApp(root, net = new Net()) {
       iconButton(t('presentationTitle'), presentationDialog, { icon: 'gear', key: 'presentation-settings' }));
     if (!isSolo() && state.account) {
       controls.append(el('span', 'account-name', state.account), button(t('signOut'), () => net.logout(), { className: 'account-button', key: 'sign-out' }));
-    } else if (!isSolo()) controls.appendChild(button(t('signIn'), () => authDialog(), { className: 'account-button', key: 'sign-in' }));
+    } else if (!offline && !isSolo()) controls.appendChild(button(t('signIn'), () => authDialog(), { className: 'account-button', key: 'sign-in' }));
     header.append(nav, controls);
     return header;
   }
   function renderFooter() {
     const footer = el('footer', 'site-footer');
+    if (offline) {
+      footer.append(el('span', '', t('originalContent')), button(t('rulesLink'), () => {
+        const box = openDialog(t('rulesLink'), t('guide3Copy'));
+        box.appendChild(el('p', 'dialog-copy', offline.attribution));
+      }, { className: 'footer-link', key: 'offline-rules' }));
+      return footer;
+    }
     const rules = el('a', '', t('rulesLink')); rules.href = '/rules.html';
     footer.append(el('span', '', t('originalContent')), rules);
     if (!isSolo()) footer.appendChild(button(t('privacySettings'), () => requireAccount(consentDialog), { className: 'footer-link', key: 'privacy-settings' }));
@@ -372,9 +379,19 @@ export function mountCampaignApp(root, net = new Net()) {
     const latest = state.account && state.library.find(item => item.status === 'active' || item.status === 'lobby');
     if (latest) menu.appendChild(button(t('continueLast') + ' · ' + local(latest.episode?.title || latest.title || SUMMARY.title), () => send('campaign:open', { campaignId: latest.id }), { key: 'open-' + latest.id, icon: 'pennant', className: 'title-resume' }));
     if (state.soloAvailable) {
-      const trySolo = button(t(state.previewPending ? 'gathering' : 'trySolo'), () => preview('create'), { key: 'try-solo', icon: 'star', className: 'menu-command primary', disabled: state.previewPending });
-      const note = el('p', 'menu-hint', t('soloNote')); note.id = 'solo-note'; trySolo.setAttribute('aria-describedby', note.id);
+      const trySolo = button(t(state.previewPending ? 'gathering' : offline ? 'offlineStart' : 'trySolo'), () => preview('create'), { key: 'try-solo', icon: 'star', className: 'menu-command primary', disabled: state.previewPending });
+      const note = el('p', 'menu-hint', t(offline ? 'offlineNote' : 'soloNote')); note.id = 'solo-note'; trySolo.setAttribute('aria-describedby', note.id);
       menu.append(trySolo, note);
+    }
+    if (offline) {
+      menu.appendChild(button(t('navGuide'), () => {
+        const box = openDialog(t('navGuide'), t('offlineGuide'));
+        for (const key of ['soloGuide', state.visualStyle === 'diorama' ? 'cameraHelp' : 'mapPan', 'mapKeyHelp', 'guide3Copy']) {
+          box.appendChild(el('p', 'dialog-copy', t(key)));
+        }
+      }, { className: 'menu-command', icon: 'dice', key: 'nav-guide' }));
+      main.append(crest, menu);
+      return main;
     }
     const host = button(t('host'), hostAdventure, { className: 'menu-command' + (state.soloAvailable ? '' : ' primary'), icon: 'rest', key: 'create-campaign', disabled: state.previewPending });
     const join = button(t('join'), () => joinDialog(), { className: 'menu-command', icon: 'users', key: 'join-campaign', disabled: state.previewPending });
@@ -1071,7 +1088,7 @@ export function mountCampaignApp(root, net = new Net()) {
       }
       after.append(el('p', 'muted', t('noPermanentSave')),
         button(t('soloReplay'), () => preview('reset'), { className: 'primary wide', icon: 'turnRight', key: 'solo-replay', disabled: state.previewPending }),
-        button(t('newParty'), hostAdventure, { className: 'wide', icon: 'users', key: 'create-campaign' }),
+        ...(!offline ? [button(t('newParty'), hostAdventure, { className: 'wide', icon: 'users', key: 'create-campaign' })] : []),
         button(t('soloReturn'), showHome, { className: 'ghost wide', icon: 'door', key: 'solo-home' }));
       main.appendChild(after);
       return main;
@@ -1217,25 +1234,28 @@ export function mountCampaignApp(root, net = new Net()) {
     } else if (state.error && state.errorCode !== 'SOLO_OFFLINE') { state.error = ''; render(); }
   };
   document.addEventListener('keydown', keydown);
-  const statusTimer = setInterval(() => {
-    const connected = net.ws?.readyState === 1;
-    if (!connected && state.connected && !isSolo()) { soundtrack.stop(); reconnecting = true; }
-    state.connected = connected;
-    updateStatus();
-  }, 1500);
-  const heartbeat = setInterval(() => net.send('ping'), 25000);
   loadPresentation(); render();
-  const featureServer = net.server;
-  solo.features(featureServer).then(available => {
-    if (destroyed || !available || net.server !== featureServer) return;
-    state.soloAvailable = true;
-    if (['home', 'guide'].includes(state.screen)) render();
-  });
-  if (!net.server) {
-    const box = openDialog(t('serverTitle'), t('serverHint')); const address = field(t('serverAddress'), { name: 'server-address', placeholder: 'https://your-server.example' }); box.append(address.wrap, button(t('serverConnect'), () => { if (net.setServer(address.input.value)) closeDialog(); }, { className: 'primary wide' }));
-  } else net.connect();
-  const query = new URLSearchParams(location.search);
-  if (['cancel', 'cancelled'].includes(query.get('purchase'))) notice(t('purchaseCancel'));
+  let statusTimer, heartbeat;
+  if (!offline) {
+    statusTimer = setInterval(() => {
+      const connected = net.ws?.readyState === 1;
+      if (!connected && state.connected && !isSolo()) { soundtrack.stop(); reconnecting = true; }
+      state.connected = connected;
+      updateStatus();
+    }, 1500);
+    heartbeat = setInterval(() => net.send('ping'), 25000);
+    const featureServer = net.server;
+    solo.features(featureServer).then(available => {
+      if (destroyed || !available || net.server !== featureServer) return;
+      state.soloAvailable = true;
+      if (['home', 'guide'].includes(state.screen)) render();
+    });
+    if (!net.server) {
+      const box = openDialog(t('serverTitle'), t('serverHint')); const address = field(t('serverAddress'), { name: 'server-address', placeholder: 'https://your-server.example' }); box.append(address.wrap, button(t('serverConnect'), () => { if (net.setServer(address.input.value)) closeDialog(); }, { className: 'primary wide' }));
+    } else net.connect();
+    const query = new URLSearchParams(location.search);
+    if (['cancel', 'cancelled'].includes(query.get('purchase'))) notice(t('purchaseCancel'));
+  }
   return {
     state, receiveCampaign, render, get map() { return world.map; },
     destroy() {
@@ -1246,6 +1266,8 @@ export function mountCampaignApp(root, net = new Net()) {
   };
 }
 
-archiveLegacyStorage();
 const root = document.getElementById('campaign-app');
-if (root) window.__campaignApp = mountCampaignApp(root);
+if (root && !root.hasAttribute('data-portable')) {
+  archiveLegacyStorage();
+  window.__campaignApp = mountCampaignApp(root);
+}
