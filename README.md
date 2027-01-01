@@ -4,9 +4,11 @@ Bring a ferry home at dusk. Ask Oru who should keep the oil, carry the ember acr
 
 This is **v4 · Beyond Reedwake** on [draft PR #4](https://github.com/PaperStrange/DNDAgentSystem/pull/4). It builds on [v3](https://github.com/PaperStrange/DNDAgentSystem/pull/3). See the [chapter plan](docs/plans/beyond-reedwake.md) and [implementation record](docs/reconstruction/implementation-status.md).
 
-[![Rowan, Pip and Mira beside the fire at the playable crossing](docs/design/evidence/reedwake/campfire.webp)](docs/design/evidence/reedwake/)
+[![Rowan and the party approach the crossing in Willowwake Raft Orchard](docs/design/evidence/beyond-reedwake/orchard.webp)](docs/design/evidence/beyond-reedwake/)
 
-[Watch the crossing](docs/design/evidence/reedwake/gameplay.mp4) · [Watch four views share one encounter](docs/design/evidence/reedwake/four-views.mp4) · [See the gameplay captures and checks](docs/design/evidence/reedwake/)
+[Watch Beyond Reedwake](docs/design/evidence/beyond-reedwake/chapters.mp4) · [See the three chapters and the new cast](docs/design/evidence/beyond-reedwake/)
+
+[Watch the crossing](docs/design/evidence/reedwake/gameplay.mp4) · [Watch four views share one encounter](docs/design/evidence/reedwake/four-views.mp4) · [See the prologue gallery](docs/design/evidence/reedwake/)
 
 ## Run locally
 

@@ -2,6 +2,14 @@
 
 Art design carries the same acceptance weight as the rules and systems. Passing code tests does not constitute visual sign-off. This implementation establishes inspectable art, a source trail, and reproducible reference scenes; human art direction, outside-player preference testing, and a sustained production benchmark remain open.
 
+## Beyond Reedwake v4
+
+[Play and inspect the three chapters](../design/evidence/beyond-reedwake/). The party now crosses an orchard held together by timber and ropes, works among brass rain wells and climbs to lanterns on a ridge above the clouds. The orchard uses irregular paths and drifting leaves. Clockwork hands and reversed rain show what happened at the valve. Each lantern opens separately and the final flight of seeds follows the road pattern the party chose.
+
+The later cast has nine articulated townspeople and six creature designs. The [studio lineup](../design/evidence/beyond-reedwake/travelers.webp) shows their silhouettes without the terrain. During play their clothes, equipment and movement distinguish roles. The original rigged heroes and their portraits carry through the campaign.
+
+Review focused on the smaller silhouettes at play scale, markers over faces, rails across walkable cells and legibility at camp. The resulting changes include individual cutaways on the rain frames and lamps, a lower edge at two hearths, a clearer camera angle at the orchard and a separate ground layer in software mode. The application follows the system preference for reduced motion. First-time players and physical mobile hardware remain important checks.
+
 ## Reedwake v3 · 2026-12-30
 
 The [playable crossing](../design/evidence/reedwake/) opens on a three-dimensional camp. The same figures enter the grid and come back to the fire with the result of the oil decision. The fire, light reflected along the river and lit landing give the player a route to follow. The camera pulls back for tactics, rotates around foreground obstructions and moves in closer to see faces and equipment.
