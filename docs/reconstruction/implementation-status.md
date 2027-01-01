@@ -10,6 +10,7 @@ The guide locates all 24 public objectives across four episodes. It follows livi
 | --- | --- |
 | Regression suite | 497 local tests passed with Node 24.22.3. The shared contract type check, content validation and eight workflow self-checks passed. |
 | Later chapters | A three-person journey with seed 901 made 390 service commands. Chromium opened six disposable saves in both WebGL and software 3D. All 12 sessions passed, including keyboard travel, objective focus, three story interactions, rejoining, camp transitions and narrow Chinese chronicle checks. |
+| Gameplay commit | [All six CI jobs passed on `fa47610`](https://github.com/PaperStrange/DNDAgentSystem/actions/runs/53072438196). The browser campaign finished all four episodes through level 3. The four comparison views shared movement, attack damage, initiative and reset in WebGL and software 3D. |
 | Review | [Gameplay and cast](../design/evidence/beyond-reedwake/) · [Latest branch checks](https://github.com/PaperStrange/DNDAgentSystem/actions/workflows/ci.yml?query=branch%3Acodex%2Flantern-road-v4-beyond-reedwake) · [Recovery notes](../checkpoints/v4-resume.md) |
 
 Automated checks cannot establish first-time pacing, visual preference or performance on physical phones. Native packaging, balance sessions, merchant launch and participant approval remain separate work.
