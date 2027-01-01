@@ -50,16 +50,18 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
   const orchard=id==='walking-orchard', clock=id==='rain-clockhouse', vigil=id==='sky-seed-vigil';
   const rng=randomStream(5129+width*71+(clock?331:0)), pick=a=>a[Math.floor(rng()*a.length)];
   const fixed=group(scenery), shapes=batch(fixed), trim=batch(fixed,{cast:false}), shine=batch(fixed,{cast:false,unlit:true});
-  const wheels=[], particles=[], lamps=[], bridges=[], trees=[];
+  const wheels=[], wells=[], particles=[], lamps=[], bridges=[], trees=[];
   const cells=groundPlan(game);
   const tile=orchard?orchardTurf:clock?slate:shale;
   const lampColor=clock?'#73f3ff':vigil?'#ffab45':'#ffb54c';
   const foliage=['#ffb442','#d96936','#e3852e','#bf452e','#fab84d','#dc6026'];
-  const free=(x,z)=>rows[z]?.[x]==='.';
   const sheltered=(x,z)=>z>game.map.camp.y && Math.abs(x-game.map.camp.x)<3;
   function flat(c,x,z,w,d,y=0) {
     if (!software) trim.stamp('box',c,x,y-.031,z,w,.062,d);
-    else part(fixed,geometry('PlaneGeometry'),bright(c),x,y,z,[w,d,1]).rotation.x=-Math.PI/2;
+    else {
+      const floor=part(fixed,geometry('PlaneGeometry'),bright(c),x,y,z,[w,d,1]);
+      floor.rotation.x=-Math.PI/2;floor.renderOrder=-32;
+    }
   }
   function lamp(x,z,h=1.16) {
     lamps.push([x,z]);
@@ -279,20 +281,27 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
         light.position.set(x,.87,z);fixed.add(light);
         halo(fixed,x,.36,z,3,'#55d2ff',.69);
       }
-      for(const y of [0,2.27]){
-        const hoop=part(fixed,geometry('TorusGeometry',.701,.048,5,20),kit.material(brass),x,y+.14,z);
-        hoop.rotation.x=Math.PI/2;
-      }
+      // Leave a low rim and a spring when the tall frame would cover a
+      // traveler. Keep its geometry outside the permanently packed walls.
+      const frame=group(scenery,x,0,z);
+      const rods=batch(frame), tips=batch(frame,{unlit:true,cast:false});
+      wells.push(frame);
+      cutaways.push({node:frame,radius:1.04,height:2.72});
+      const torus=geometry('TorusGeometry',.701,.048,5,20);
+      part(fixed,torus,kit.material(brass),x,.14,z).rotation.x=Math.PI/2;
+      part(frame,torus,kit.material(brass),0,2.41,0).rotation.x=Math.PI/2;
       for(let n=0;n<4;n++) {
         const a=n*Math.PI/2+Math.PI/4;
-        const X=x+.69*Math.cos(a),Z=z+.69*Math.sin(a);
-        shapes.stamp('post',iron,X,1.261,Z,.052,2.3,.073);
-        shine.stamp('flower','#7af9fe',X,2.54,Z,.109,.174,.109);
+        const X=.69*Math.cos(a),Z=.69*Math.sin(a);
+        rods.stamp('post',iron,X,1.261,Z,.052,2.3,.073);
+        tips.stamp('flower','#7af9fe',X,2.54,Z,.109,.174,.109);
       }
       if(software) {
-        shine.stamp('pine','#5dd6ef',x,.672,z,.327,1.196,.327);
-        shine.stamp('pine','#b4f4ff',x,1.875,z,.264,1.22,.264,Math.PI);
+        shine.stamp('post','#5dd6ef',x,.066,z,.609,.14,.609);
+        tips.stamp('pine','#5dd6ef',0,.672,0,.327,1.196,.327);
+        tips.stamp('pine','#b4f4ff',0,1.875,0,.264,1.22,.264,Math.PI);
       }
+      rods.flush();tips.flush();
     }
     for(let x=0;x<width;x+=3){
       if(!software) {
@@ -363,9 +372,10 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
     motes.frustumCulled=false;
     world.add(motes);
     for(let n=0;n<count;n++){
-      const x=clock?(n%2?11:14):rng()*width;
-      const z=clock?(n%4<2?6:11):rng()*height;
-      particles.push({x,z,s:rng(),a:rng()*tau,v:.58+rng()*.88});
+      const well=clock?wells[n%wells.length]:null;
+      const x=well?well.position.x:rng()*width;
+      const z=well?well.position.z:rng()*height;
+      particles.push({x,z,well,s:rng(),a:rng()*tau,v:.58+rng()*.88});
     }
   }
   const point=new T.Object3D();
