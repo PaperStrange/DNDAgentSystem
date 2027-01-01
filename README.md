@@ -4,11 +4,21 @@ Bring a ferry home at dusk. Ask Oru who should keep the oil, carry the ember acr
 
 This is **v4 · Beyond Reedwake** on [draft PR #4](https://github.com/PaperStrange/DNDAgentSystem/pull/4). It builds on [v3](https://github.com/PaperStrange/DNDAgentSystem/pull/3). See the [chapter plan](docs/plans/beyond-reedwake.md) and [implementation record](docs/reconstruction/implementation-status.md).
 
+## Play or watch
+
+[**Download the offline prologue**](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/beyond-reedwake/Play-Reedwake.zip) · [**Download the 55-second showcase**](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/beyond-reedwake/chapters.mp4) · [**Download the v4 source**](https://github.com/PaperStrange/DNDAgentSystem/archive/refs/heads/codex/lantern-road-v4-beyond-reedwake.zip)
+
+Extract **Play-Reedwake.zip** and open **Play.html** in a recent desktop browser. Choose **Play Reedwake** to lead Rowan, Pip and Mira. No installation, account or network connection is required. Use **Menu → World style** to change the scene while you play. Download your chronicle at camp. Leaving, reloading or going 45 minutes without an action ends the session.
+
+The showcase is a 1440 × 900 MP4 of the three later chapters. Open it in a video player after downloading. For a saved campaign with friends, extract the source ZIP and follow [Run locally](#run-locally).
+
+解压 **Play-Reedwake.zip**，用新版桌面浏览器打开 **Play.html**。在右上角选择中文，点击 **启程去苇醒渡口**。离线序章不保存进度，可在营地下载冒险纪事。完整合作战役需要[在本地运行](#run-locally)。
+
 [![Rowan and the party approach the crossing in Willowwake Raft Orchard](docs/design/evidence/beyond-reedwake/orchard.webp)](docs/design/evidence/beyond-reedwake/)
 
-[Watch Beyond Reedwake](docs/design/evidence/beyond-reedwake/chapters.mp4) · [See the three chapters and the new cast](docs/design/evidence/beyond-reedwake/)
+[See the three chapters and the new cast](docs/design/evidence/beyond-reedwake/)
 
-[Watch the crossing](docs/design/evidence/reedwake/gameplay.mp4) · [Watch four views share one encounter](docs/design/evidence/reedwake/four-views.mp4) · [See the prologue gallery](docs/design/evidence/reedwake/)
+[Download the crossing video](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/reedwake/gameplay.mp4) · [Download the four-view comparison](https://raw.githubusercontent.com/PaperStrange/DNDAgentSystem/refs/heads/codex/lantern-road-v4-beyond-reedwake/docs/design/evidence/reedwake/four-views.mp4) · [See the prologue gallery](docs/design/evidence/reedwake/)
 
 ## Run locally
 
@@ -70,6 +80,8 @@ npm run auth
 node tools/security-test.mjs
 npm run test:browser            # retained prototype/browser lifecycle regressions
 npm run test:campaign-browser   # current original campaign browser journey
+npm run build:portable          # regenerate the offline ZIP after gameplay, interface or art changes
+npm run test:portable           # verify the archive and play from Play.html with networking disabled
 npm run test:showcase           # solo to camp, replay, sound, styles, recovery and worker privacy
 npm run test:chapters           # later chapters, WebGL and software 3D, rejoin and bilingual chronicles
 npm run test:art-lab            # four live renderers over one temporary rules-engine scenario
