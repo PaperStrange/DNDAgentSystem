@@ -26,6 +26,9 @@ const report = [], errors = [];
 await mkdir(artifacts, { recursive:true });
 await rm(join(artifacts,'result.json'),{force:true});
 const recording = process.env.DND_RECORD_CHAPTERS === '1';
+const renderer = process.env.DND_CHAPTER_RENDERER;
+const modes = renderer ? [renderer] : ['webgl','svg'];
+const decisions = ['road-charter','orchard-route','rain-allocation','road-pattern'];
 const viewport={width:1440,height:900};
 const start = Date.now();
 const stamp = (...args)=>console.log(Math.round((Date.now()-start)/100)/10, ...args);
@@ -59,6 +62,7 @@ async function openCheckpoint(browser, chapter, phase, mode) {
     }
     context=await browser.newContext({viewport,locale:'en-US',serviceWorkers:'block',reducedMotion:recording?'no-preference':'reduce',
       ...(recording?{recordVideo:{dir:artifacts,size:viewport}}:{})});
+    stamp(key,'open');
     page=await context.newPage();
     page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});
     page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text().slice(0,350));}});
@@ -76,6 +80,13 @@ async function openCheckpoint(browser, chapter, phase, mode) {
       await page.screenshot({path:join(artifacts,key+'-'+label+'.png'),animations:'disabled'});
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       stamp(key,label);
+      if(recording)await delay(2000);
+    }
+    async function camera(name) {
+      const {renderCount}=await info();
+      await button(name).click();
+      await page.waitForFunction(count=>window.__campaignApp.map.diagnostics().renderCount>count,renderCount);
+      await ready();
     }
     await page.goto(base+'/?campaign='+campaign);
     await button('sign-in').click();
@@ -99,7 +110,7 @@ async function openCheckpoint(browser, chapter, phase, mode) {
       assert.deepEqual((await journey.view()).me.position,{x:2,y:12});
       const moved=await version();
       assert(moved>rev);
-      await button('map-overview').click();
+      await camera('map-overview');
       await page.waitForFunction(()=>window.__campaignApp.map.diagnostics().camera.overview);
       await shot('overview');
       await button('open-objectives').click();
@@ -109,16 +120,42 @@ async function openCheckpoint(browser, chapter, phase, mode) {
       assert.equal(await locator.getAttribute('data-target-id'),target);
       await locator.click();
       await page.waitForFunction(target=>window.__campaignApp.state.targetId===target,target);
-      await button('zoom-in').click(); await button('zoom-in').click();
-      await ready(); await shot('focus');
+      const site=[...state.npcs,...state.interactables].find(s=>s.id===target);
+      const assertFocused=async()=>{
+        const {camera}=await info();
+        assert.equal(camera.overview,false);
+        assert.deepEqual([camera.left,camera.top],[site.position.x+.5,site.position.y+.5],key+' should frame '+target);
+      };
+      await assertFocused();
+      await camera('zoom-in'); await camera('zoom-in');
+      await assertFocused(); await shot('focus');
+      await camera('rotate-right');await assertFocused();
+      if(recording)await shot('orbit');
       assert.equal(await version(),moved,'locating a goal must leave the game unchanged');
     } else {
+      if(!recording) {
+        await page.reload(); await ready();
+        assert.deepEqual((await info()).landmarks,first.landmarks,'decisions should survive a rejoin');
+      }
       await button('open-objectives').click();
       await button('locate-exit').click();
       assert.equal(await version(),rev);
       await journey.act(page,{type:'interact',targetId:'exit'});
       await ready('camp');
+      const expected=decision==='pattern'?decisions:[decisions[decision==='route'?1:2]];
+      const notes=page.locator('.camp-summary[data-decision], .camp-memories li[data-decision]');
+      assert.deepEqual(await notes.evaluateAll(rows=>rows.map(row=>row.dataset.decision)),expected);
       await shot('camp');
+      if(!recording) {
+        await page.locator('#ui-language').selectOption('zh-CN');
+        await page.waitForFunction(()=>document.documentElement.lang==='zh-CN' && !window.__campaignApp.state.pending);
+        await page.setViewportSize({width:360,height:800});
+        await ready('camp');
+        const messages=await notes.allTextContents();
+        assert.equal(messages.length,expected.length);
+        for(const message of messages)assert.match(message,/\p{Script=Han}/u);
+        await shot('mobile-zh');
+      }
     }
     assert.deepEqual(errors,[]);
     report.push({key,renderer:first.renderer,goals: first.landmarks,terrain:first.province,drawCalls:first.drawCalls,triangles:first.triangles});
@@ -130,21 +167,25 @@ async function openCheckpoint(browser, chapter, phase, mode) {
     }).catch(()=>null));
     throw error;
   } finally {
-    const closed=once(server,'exit');
-    if(server.exitCode===null&&server.signalCode===null) {
-      server.kill('SIGTERM');
-      const deadline=setTimeout(()=>server.kill('SIGKILL'),4000);
-      await closed;clearTimeout(deadline);
+    try {
+      await context?.close();
+      if(recording&&page)stamp(key,await page.video().path());
+    } finally {
+      if(server.exitCode===null&&server.signalCode===null) {
+        const closed=once(server,'exit');
+        server.kill('SIGTERM');
+        const deadline=setTimeout(()=>server.kill('SIGKILL'),4000);
+        await closed;clearTimeout(deadline);
+      }
     }
-    if(recording&&page)stamp(key,await page.video().path());
-    await context?.close();
   }
 }
 try {
   const journey=runCampaignSimulation({players:3,branch:1,seed:901,displayNames:['Rowan','Pip','Mira'],checkpointDirectory:tmp});
   assert(journey.ok);
   stamp('Checkpoints ready after',journey.commandCount,'commands');
-  for(const mode of ['webgl','svg']){
+  for(const mode of modes){
+    assert(['webgl','svg'].includes(mode),'Use DND_CHAPTER_RENDERER=webgl or svg');
     const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,
       args:mode==='webgl'?['--enable-unsafe-swiftshader']:['--disable-webgl','--disable-webgl2']});
     try {
