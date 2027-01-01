@@ -10,6 +10,14 @@ Before resuming, inspect `git status -sb`, `git log -4 --oneline` and `npm run b
 
 Gameplay commit `fa47610` implements the landscapes, 15 articulated residents and creatures, reactive landmarks, objective guidance and bilingual decision history. The visual pass fixed bridge occlusion in software 3D, foreground obstructions around the party and stale goal markers in the overview. Each of the 24 public goals is locatable when active.
 
+## Offline review copy
+
+The original MP4 and source ZIP were readable on the development machine. Links to that machine did not work in every client. [Play or watch](../../README.md#play-or-watch) now points to public downloads with a separate ZIP for the free prologue. The 1440 × 900 video is the original 55-second edit. The source archive includes the portable game and omits the legacy screenshot directory.
+
+After changing the client, rules or assets, run `npm run build:portable` and review the ZIP and checksum file in `docs/design/evidence/beyond-reedwake/`. The watcher captures the generator and source. Generated downloads enter the recovery tree after publication of the product commit. Run `npm run test:portable` for an offline playthrough from the extracted ZIP. The build includes the public campaign catalog and only the prologue's playable content. It never reads a player database.
+
+The offline Chromium journey reached camp, exported the promise and reply, replayed, switched views, lost WebGL and moved again with software rendering. It also checked sound, both languages, narrow screens and unsolicited requests. A ZIP can be tested independently using `DND_PORTABLE_ZIP=/path/to/Play-Reedwake.zip node tools/showcase-smoke.mjs --portable`. Compare a public download with its recorded SHA-256 before running it.
+
 ## Review build
 
 [Review the gameplay](../design/evidence/beyond-reedwake/) or follow the [local instructions](../../README.md#run-locally). The prologue is available in solo. Use a saved cooperative party for the remaining chapters. A local free pilot can exercise the pack.
