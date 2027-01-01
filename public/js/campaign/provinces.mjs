@@ -382,12 +382,13 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
   function tick(t) {
     for(const w of wheels)w.hands.rotation.z=w.speed*t;
     for(let n=0;n<particles.length;n++) {
-      const {x,z,s,a,v}=particles[n], f=(s+t*(clock?.47:.116)*v)%1;
+      const {x,z,well,s,a,v}=particles[n], f=(s+t*(clock?.47:.116)*v)%1;
       const size=.018+.028*s;
       if(clock){
         const radius=.074+.435*Math.abs(Math.cos(f*Math.PI));
         const angle=a+f*tau;
-        point.position.set(x+radius*Math.cos(angle),.06+2.348*(rainReleased?1-f:f),z+radius*Math.sin(angle));
+        const height=well.visible?2.348:.36;
+        point.position.set(x+radius*Math.cos(angle),.06+height*(rainReleased?1-f:f),z+radius*Math.sin(angle));
         point.scale.set(.016,.106*v,.016);
       } else if(orchard){
         point.position.set(x+.62*Math.cos(a+t*v),3.5-3.56*f,z+.38*Math.sin(a+t));

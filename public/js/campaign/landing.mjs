@@ -342,7 +342,6 @@ export function createLanding(kit,scene,game,low,animations,targets) {
   }
   function tick(camera,time,dt,still,heroes,cinematic) {
     const t=still?0:time;
-    province?.tick(t);
     landmarks?.tick(t,dt,still);
     if(skiff) {
       if(still || !last.ferry)ferryTime=last.ferry?1:0;
@@ -391,6 +390,7 @@ export function createLanding(kit,scene,game,low,animations,targets) {
       }
       o.node.visible=!hide;
     }
+    province?.tick(t);
   }
   const farPoint = new T.Vector3();
   const visibility=()=> (last?.beacon?'1':'0') + cutaways.map(({node})=>node.visible?'1':'0').join('');
