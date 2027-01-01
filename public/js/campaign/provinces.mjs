@@ -210,7 +210,7 @@ export function buildProvince(kit,scenery,world,game,cutaways) {
   if(orchard) {
     for(const spec of [[5.42,3.23,2.81],[19.33,3.35,3.18],[6.78,13.76,2.57],[19.57,13.61,2.94],
       [.44,6.11,2.45],[7.65,.39,2.93],[15.63,.35,2.92],[24.54,8.91,2.84]])fruitTree(...spec);
-    for(const [x,z] of [[6.57,5],[16.91,5],[6.82,9.09],[17.31,9.06],[11,4.66],[11.99,12.31],[4.43,11.94],[20.94,11.8]])lamp(x,z,1.26);
+    for(const [x,z] of [[6.57,5],[16.91,5],[6.82,9.09],[17.31,9.06],[11,4.66],[11.99,12.31],[.61,10.84],[20.94,11.8]])lamp(x,z,1.26);
     if(!software) {
       // Separate floating groves outside the landing, each with a lashed hull.
       for(const [x,z] of [[-3,4],[-3,14],[3,-3],[12,-3],[22,-3],[28,12],[28,2],[19,20],[9,20]]) {

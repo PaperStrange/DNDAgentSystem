@@ -70,10 +70,10 @@ export function viewCamera(T, canvas, invalidate, callbacks) {
   }
   function home() {
     follow();
-    if (!overview && game.episode.id === 'crossing-light' && game.phase === 'exploration' && options.stage === 'play' &&
+    if (!overview && game.phase === 'exploration' && options.stage === 'play' &&
         center.x <= 4.5 && center.y >= 10 && game.objectives.every(o => !o.complete)) {
       center.x += Math.min(4.55,width / zoom * .23);
-      center.y -= Math.min(1.95,height / zoom * .13);
+      center.y -= game.episode.id === 'crossing-light' ? Math.min(1.95,height / zoom * .13) : Math.min(3.2,height / zoom * .21);
       aim();
     }
   }
