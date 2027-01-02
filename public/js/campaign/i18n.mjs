@@ -40,6 +40,8 @@ export const MESSAGES = {
     fighterGear: 'Greatsword · Chain mail', rogueGear: 'Shortbow · Shortsword', clericGear: 'Mace · Shield',
     menu: 'Menu', moreActions: 'More', lessActions: 'Less', journalShort: 'Journal', objectivesShort: 'Goals', characterDetails: 'Your company on the road.', showExit: 'Show the road ahead',
     freeMovementPrompt: 'Champion: move up to {feet} ft now without provoking opportunity attacks, or let the moment pass.',
+    weaponReach: 'Reach {reach} ft', weaponRanges: 'Normal {normal} ft · Long {long} ft', targetDistance: 'Target {distance} ft',
+    weaponTooFar: 'Out of range. Move closer.', weaponTryThrow: 'Select “Throw this weapon” to reach this far.', longShot: 'Long range adds disadvantage.',
     rangeHint: 'Range: {range} ft. Line of sight and available resources also apply.', enemyTurnName: '{name} is taking a turn', initiativeOrder: 'Initiative order', traverse: 'Use this route', tryCheck: 'Try an optional check', checkCopy: 'A shared challenge can be attempted once unless stated otherwise. Its result becomes part of your company’s story.', waitTitle: 'Let some time pass', waitCopy: 'Let time pass outside combat. This advances the shared in-game clock for everyone.', wait: 'Let time pass', hours: 'Hours', healingAllocation: 'Distribute healing', automatic: 'Automatically among selected allies', manualAllocation: 'Choose HP for each ally (15 total)', hpIncrease: '+{value} maximum HP', newSpellSlots: 'Level {level} spell slots: {value} total', 'tactical-mind': 'Tactical Mind', 'cunning-action': 'Cunning Action', 'improved-critical': 'Improved Critical', 'remarkable-athlete': 'Remarkable Athlete', 'disciple-of-life': 'Disciple of Life', 'life-domain-spells': 'Life Domain spells', 'second-story-work': 'Second-Story Work',
     privacySettings: 'Privacy choices', consentCopy: 'Optional pilot analytics help us understand how groups play. This is off unless you opt in. Your party is measured only when every member agrees.', consentLabel: 'Share optional play statistics for this account', consentAccounting: 'You can withdraw at any time. Withdrawing removes optional personal and party analytics. Deidentified payment accounting and the saves needed to run your campaign remain.', loadingPrivacy: 'Loading your saved choice…', savePrivacy: 'Save my choice', privacySaved: 'Your privacy choice is saved.', privacyFailed: 'Could not save or load your choice. Please try again.',
     actionResource: 'Action', bonusResource: 'Bonus action', movementResource: 'Movement left', extraActionResource: 'Extra non-magic action', available: 'Available', spent: 'Spent', hitDiceAvailable: 'Hit Dice', hitDiceRemaining: '{count} Hit Dice available', secondWind: 'Second Wind', actionSurge: 'Action Surge', channelDivinity: 'Channel Divinity', magicInitiate: 'Free daily spell', inspiration: 'Heroic Inspiration', arrows: 'Arrows', concentration: 'Concentration', freeMove: 'Use free movement', tacticalMind: 'Use Tactical Mind if the check fails', skill: 'Skill', condition: 'Condition', damageType: 'Damage type', radiant: 'Radiant', necrotic: 'Necrotic', potion: 'Healing potion', 'initiative-swap': 'Swap initiative', prone: 'Prone', blinded: 'Blinded', deafened: 'Deafened', poisoned: 'Poisoned', paralyzed: 'Paralyzed', frightened: 'Frightened', stunned: 'Stunned', restrained: 'Restrained', grappled: 'Grappled', invisible: 'Invisible', unconscious: 'Unconscious', charmed: 'Charmed', incapacitated: 'Incapacitated', exhaustion: 'Exhaustion',
@@ -98,6 +100,8 @@ export const MESSAGES = {
     fighterGear: '巨剑 · 链甲', rogueGear: '短弓 · 短剑', clericGear: '硬头锤 · 盾牌',
     menu: '菜单', moreActions: '更多', lessActions: '收起', journalShort: '手记', objectivesShort: '目标', characterDetails: '同行在旅路上的伙伴。', showExit: '查看前方的路标',
     freeMovementPrompt: '勇士：现在可移动至多 {feet} 英尺，不触发借机攻击；也可以放弃这次机会。',
+    weaponReach: '近战触及 {reach} 英尺', weaponRanges: '常规射程 {normal} 英尺 · 远射程 {long} 英尺', targetDistance: '目标距离 {distance} 英尺',
+    weaponTooFar: '距离过远，请靠近目标。', weaponTryThrow: '勾选“投掷这件武器”即可达到这个距离。', longShot: '远距离攻击会带来劣势。',
     rangeHint: '距离：{range} 英尺，还需满足视线与可用资源要求。', enemyTurnName: '{name}正在行动', initiativeOrder: '先攻顺序', traverse: '走这条路线', tryCheck: '尝试可选检定', checkCopy: '除非另有说明，每项共同挑战只能尝试一次。结果会记录在队伍的故事里。', waitTitle: '让时间流逝', waitCopy: '在战斗外让时间流逝。这将推进所有人共享的游戏时间。', wait: '让时间流逝', hours: '小时', healingAllocation: '分配治疗', automatic: '自动分配给所选伙伴', manualAllocation: '为每位伙伴指定生命（共 15 点）', hpIncrease: '生命上限 +{value}', newSpellSlots: '{level} 环法术位：共 {value} 个', 'tactical-mind': '战术思维', 'cunning-action': '灵巧动作', 'improved-critical': '精通重击', 'remarkable-athlete': '卓越运动员', 'disciple-of-life': '生命门徒', 'life-domain-spells': '生命领域法术', 'second-story-work': '飞檐走壁',
     privacySettings: '隐私选择', consentCopy: '可选的试运行统计帮助我们了解队伍如何游玩。未经你同意，不会开启。只有所有队员同意，才会统计队伍数据。', consentLabel: '为此账号分享可选的游玩统计', consentAccounting: '你可以随时撤回同意。撤回后将删除可选的个人和队伍统计；去身份化的支付账目和维持战役所需的存档仍会保留。', loadingPrivacy: '正在读取你保存的选择…', savePrivacy: '保存我的选择', privacySaved: '你的隐私选择已保存。', privacyFailed: '未能保存或读取选择，请重试。',
     actionResource: '动作', bonusResource: '附赠动作', movementResource: '剩余移动', extraActionResource: '额外非魔法动作', available: '可用', spent: '已用', hitDiceAvailable: '生命骰', hitDiceRemaining: '剩余 {count} 枚生命骰', secondWind: '回气', actionSurge: '动作如潮', channelDivinity: '引导神力', magicInitiate: '每日免费法术', inspiration: '英雄激励', arrows: '箭矢', concentration: '专注', freeMove: '使用免费移动', tacticalMind: '检定失败时使用战术思维', skill: '技能', condition: '状态', damageType: '伤害类型', radiant: '光耀', necrotic: '暗蚀', potion: '治疗药水', 'initiative-swap': '交换先攻', prone: '倒伏', blinded: '目盲', deafened: '耳聋', poisoned: '中毒', paralyzed: '麻痹', frightened: '恐慌', stunned: '震慑', restrained: '束缚', grappled: '擒抱', invisible: '隐形', unconscious: '昏迷', charmed: '魅惑', incapacitated: '失能', exhaustion: '力竭',
@@ -124,4 +128,21 @@ export function localized(value, locale = 'en') {
   if (value == null) return '';
   if (typeof value !== 'object') return String(value);
   return String(value[normalizeLocale(locale)] ?? value.en ?? value['zh-CN'] ?? '');
+}
+
+// Only describe distance. Cover, resources and the final roll stay with the rules engine.
+export function weaponHint(locale, weapon, thrown, distance) {
+  const ranged = weapon.ranged || (weapon.thrown && thrown);
+  const normal = ranged ? weapon.rangeFeet ?? weapon.range?.[0] : weapon.reachFeet ?? weapon.reach;
+  if (!Number.isFinite(normal)) return null;
+  const long = ranged ? weapon.range?.[1] ?? normal : normal;
+  const pieces = [];
+  if (Number.isFinite(distance)) pieces.push(translate(locale, 'targetDistance', { distance }));
+  pieces.push(translate(locale, ranged ? 'weaponRanges' : 'weaponReach', { reach: normal, normal, long }));
+  let warning = '';
+  if (distance > long) {
+    const canThrow = !ranged && weapon.thrown && distance <= weapon.range?.[1];
+    warning = translate(locale, canThrow ? 'weaponTryThrow' : 'weaponTooFar');
+  } else if (distance > normal) warning = translate(locale, 'longShot');
+  return { summary: pieces.join(' · '), warning };
 }
