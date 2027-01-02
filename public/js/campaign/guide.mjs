@@ -30,6 +30,40 @@ export function guide(kit,scene,surface,project,reachable) {
   const focus=mesh(outline,'#1b151c',.94), hero=mesh(ring,'#ffcc59',1);
   focus.renderOrder=12;hero.renderOrder=13;cursor.renderOrder=14;
   const target=mesh(ring,'#fff2d0',.97);
+  // Combine the dots and destination into just two ground meshes, including
+  // a narrow dark rim so the route also reads on pale stone and lit decks.
+  const rim=mesh(own(new T.BufferGeometry()),'#352317',.88);
+  const gold=mesh(own(new T.BufferGeometry()),'#ffd064',1);
+  rim.renderOrder=10;
+  let hasTrail=false;
+  function trail(from,path,ground) {
+    hasTrail=!!(from && path?.length && game.phase==='exploration');
+    if(!hasTrail)return;
+    const dark=[],light=[];
+    // mesh() turns local XY down onto the XZ plane.
+    function stamp(vertices,shape,x,z,y) {
+      const points=shape.attributes.position;
+      for(const index of shape.index.array)vertices.push(x+.5+points.getX(index),-z-.5+points.getY(index),y);
+    }
+    const dot=geometry('CircleGeometry',.053,8), shade=geometry('CircleGeometry',.075,8);
+    let start=from;
+    for(const [i,end] of path.entries()) {
+      const dx=end.x-start.x,dz=end.y-start.y;
+      const steps=dx && dz ? 4 : 3;
+      for(let j=i===0?2:1;j<=steps;j++) {
+        const finish=i===path.length-1 && j===steps;
+        const t=j/steps,x=start.x+dx*t,z=start.y+dz*t,y=ground(t<.5?start:end)+.012;
+        stamp(dark,finish?geometry('RingGeometry',.206,.318,24):shade,x,z,y);
+        stamp(light,finish?geometry('RingGeometry',.23,.295,24):dot,x,z,y);
+      }
+      start=end;
+    }
+    for(const [node,vertices] of [[rim,dark],[gold,light]]) {
+      node.geometry.dispose();
+      node.geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+      node.geometry.computeBoundingSphere();
+    }
+  }
   const spaces=group(root);
   const floor=own(new T.MeshBasicMaterial({color:'#ffe49c',transparent:true,opacity:.12,toneMapped:false,depthWrite:false,side:T.DoubleSide}));
   const edge=own(new T.MeshBasicMaterial({color:'#ffda7c',transparent:true,opacity:.91,toneMapped:false,depthWrite:false,side:T.DoubleSide}));
@@ -95,6 +129,7 @@ export function guide(kit,scene,surface,project,reachable) {
       (opts.action||'move')==='move'&&(!turn||turn.memberId===opts.memberId)&&!game.reaction;
     area(move?reachable(game,main):new Set(),game.map.rows);
     const ground=p=>game.map.rows[p.y]?.[p.x]==='='?.106:.042;
+    trail(main?.position,options.approachPath,ground);
     const put=(obj,p)=>{
       obj.visible=!!p;
       if(p)obj.position.set(p.x+.5,ground(p),p.y+.5);
@@ -122,6 +157,7 @@ export function guide(kit,scene,surface,project,reachable) {
     if(!shown)return;
     // Camera changes can occur between snapshots, including wheel zoom.
     markers.hidden=overview;
+    rim.visible=gold.visible=hasTrail && !overview;
     if(!overview)for(const {span,entity,height} of labels){
       const actor=heads.find(h=>h.id===entity.id);
       const p=project(actor?{x:actor.x-.5,y:actor.z-.5}:entity.position,height);

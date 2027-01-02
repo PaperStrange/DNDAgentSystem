@@ -62,7 +62,21 @@ try {
   await consent.check(); await control(host, 'save-privacy').click(); await host.waitForFunction(() => window.__campaignApp.state.pilot.analyticsConsent === true); await capture(host, 'consent-opt-in-dialog', false);
   await consent.uncheck(); await control(host, 'save-privacy').click(); await host.waitForFunction(() => window.__campaignApp.state.pilot.analyticsConsent === false); await host.keyboard.press('Escape');
   await control(host, 'create-campaign').click(); await control(host, 'preset-fighter').waitFor(); await changed(host, () => control(host, 'preset-fighter').click()); const code = await host.locator('.invite-code').textContent();
-  for (const [page, preset] of [[guest, 'cleric'], [rogue, 'rogue']]) { await control(page, 'join-campaign').click(); await page.locator('#invite-code').fill(code); await page.locator('dialog form button[type="submit"]').click(); await control(page, 'preset-' + preset).waitFor(); await changed(page, () => control(page, 'preset-' + preset).click()); }
+  for (const [page, preset] of [[guest, 'cleric'], [rogue, 'rogue']]) {
+    if (page === guest) {
+      await page.goto(base + '/?invite=' + code);
+      assert.equal(await page.locator('#invite-code').inputValue(), code);
+      assert(!/请朋友分享/.test(await page.locator('dialog').innerText()), 'A filled invitation should not ask for a code');
+    } else {
+      await control(page, 'join-campaign').click();
+      await page.locator('#invite-code').fill(code);
+    }
+    await page.locator('dialog form button[type="submit"]').click();
+    await control(page, 'preset-' + preset).waitFor();
+    await changed(page, () => control(page, 'preset-' + preset).click());
+  }
+  assert(await control(guest, 'ready').evaluate(b => b.getBoundingClientRect().bottom <= innerHeight),
+    'The guest should see Ready after choosing a hero on a phone');
   await host.waitForFunction(() => window.__campaignApp.state.view.campaign.members.length === 3); await capture(host, 'camp-desktop'); await capture(guest, 'camp-mobile-zh');
   for (const page of pages) await changed(page, () => control(page, 'ready').click()); await changed(host, () => control(host, 'start-campaign').click());
   await host.locator('.tactical-canvas').waitFor(); await guest.locator('.tactical-canvas').waitFor(); assert.equal(await guest.locator('html').getAttribute('lang'), 'zh-CN');
@@ -127,8 +141,14 @@ try {
   const moved = (await journey.view()).me.position;
   await waitForReplica(moved);
   const committed = await host.evaluate(() => window.__campaignApp.state.view.campaign.version);
+  const rogueId = await rogue.evaluate(() => window.__campaignApp.state.view.me.id);
+  const badge = page => control(page, 'party-' + rogueId).locator('.party-chip-offline');
+  await rogue.goto('about:blank');
+  assert.equal(await badge(host).innerText(), 'Offline');
+  assert.equal(await badge(guest).innerText(), '离线');
   await rogue.goto(base + '/?campaign=' + campaignId);
   await waitForReplica(moved);
+  for (const page of [host, guest]) await badge(page).waitFor({ state: 'detached' });
   assert.equal(await rogue.evaluate(() => window.__campaignApp.state.view.campaign.version), committed);
   assert.deepEqual(await styles(), ['tabletop','pixel','diorama']);
   await capture(rogue, 'diorama-rejoin', false);
