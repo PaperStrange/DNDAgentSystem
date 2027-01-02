@@ -181,8 +181,12 @@ export function viewCamera(T, canvas, invalidate, callbacks) {
   }
   function click(e) {
     if (dragged || !play() || !game) return;
-    const p = pick(e);
-    if (p) { callbacks.select(p); options.onSelection?.(p); options.onTile?.(p); }
+    const marker = !overview && callbacks.marker?.(e);
+    const p = marker ? {...marker.position} : pick(e);
+    if (!p) return;
+    callbacks.select(p);
+    options.onSelection?.(p);
+    options.onTile?.(p,marker ? {pointer:true,entityId:marker.id} : {pointer:true});
   }
   function keydown(e) {
     if (!play() || !game || e.altKey || e.ctrlKey || e.metaKey) return;

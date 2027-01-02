@@ -242,6 +242,7 @@ export function dioramaMap(initialGame, initialOptions={}) {
     if(disposed)return false;
     if(!rig)rig=viewCamera(T,canvas,invalidate,{
       cursor:()=>cursor,select,cell:p=>cellAtWorld(p,game.map.width,game.map.height),
+      marker:event=>stage?.guide.pickMarker(event),
       targets:()=>stage?[...stage.cast.targets(),...stage.targets]:[],
     });
     let context;

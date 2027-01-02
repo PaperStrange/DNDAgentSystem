@@ -130,5 +130,26 @@ export function guide(kit,scene,surface,project,reachable) {
     const actor=heads.find(h=>h.id===chosen);
     if(actor)for(const item of [focus,hero]){item.position.x=actor.x;item.position.z=actor.z;}
   }
-  return { sync,tick,dispose(){markers.remove(); for(const geo of mats)geo.dispose();} };
+  // Labels sit above the models, often over a different ground tile. Keep
+  // pointer capture on the canvas and resolve the rendered label on tap.
+  function pickMarker(event) {
+    if(!shown || markers.hidden)return;
+    const {clientX:x,clientY:y}=event;
+    const bounds=markers.getBoundingClientRect();
+    const padding=event.pointerType==='touch' || event.sourceCapabilities?.firesTouchEvents ? 12 : 0;
+    let nearest, distance=Infinity;
+    // Later labels paint on top. Any direct hit beats nearby touch padding.
+    for(let i=labels.length-1;i>=0;i--) {
+      const {span,entity}=labels[i];
+      if(!span.style.transform)continue;
+      const r=span.getBoundingClientRect();
+      if(!r.width || !r.height || r.right<=bounds.left || r.left>=bounds.right ||
+        r.bottom<=bounds.top || r.top>=bounds.bottom)continue;
+      const d=Math.hypot(Math.max(r.left-x,0,x-r.right),Math.max(r.top-y,0,y-r.bottom));
+      if(d===0)return entity;
+      if(d<=padding && d<distance){ nearest=entity; distance=d; }
+    }
+    return nearest;
+  }
+  return { sync,tick,pickMarker,dispose(){markers.remove(); for(const geo of mats)geo.dispose();} };
 }
