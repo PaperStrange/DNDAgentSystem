@@ -230,9 +230,9 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
   }
   function joinDialog(code = '') {
     if (!state.account) { pendingIntent = () => joinDialog(code); authDialog(); return; }
-    const box = openDialog(t('joinTitle'), t('inviteHint'));
+    const box = openDialog(t('joinTitle'), t(code ? 'inviteFilled' : 'inviteHint'));
     const form = el('form', 'form-stack');
-    const input = field(t('inviteLabel'), { name: 'invite-code', value: code.toUpperCase(), placeholder: 'LANTERN', hint: t('inviteHint') });
+    const input = field(t('inviteLabel'), { name: 'invite-code', value: code.toUpperCase() });
     input.input.maxLength = 16; input.input.autocomplete = 'off'; input.input.style.textTransform = 'uppercase'; input.input.required = true;
     const submit = button(t('joinSubmit'), () => {}, { className: 'primary wide', icon: 'users' }); submit.type = 'submit';
     form.append(input.wrap, submit); form.addEventListener('submit', event => { event.preventDefault(); const code = input.input.value.trim().toUpperCase(); if (!code) return notice(t('invalidCode'), true); if (send('campaign:join', { code, uiLocale: state.locale })) closeDialog(); });
@@ -469,7 +469,7 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
     const leave = button(t('leave'), () => confirmDialog(t('leaveTitle'), t('leaveCopy'), () => campaignCommand('leave')), { className: 'ghost wide', key: 'leave-campaign' });
     const settings = el('details', 'camp-settings');
     settings.append(el('summary', '', t('partySetup')), language.wrap, leave);
-    chooser.append(cards, role, invitation, controls, roster, settings); main.appendChild(chooser);
+    chooser.append(cards, role, controls, invitation, roster, settings); main.appendChild(chooser);
     return main;
   }
   function actorCard(actor) {
@@ -963,10 +963,17 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
       }, { className: 'party-chip' + (current.turn?.actorId === actor.id ? ' current' : '') + (mine ? ' mine' : ''), key: 'party-' + actor.id });
       chip.replaceChildren();
       chip.title = t(canSelect ? 'soloSwitch' : 'inspectHero', { name });
+      const away = !isSolo() && !mine && campaign().members.some(member => member.id === actor.memberId && member.online === false);
+      if (away) chip.title += ' · ' + t('partyOffline');
       // Keep the visible name and HP in the button's accessible name. Extra
       // context belongs after the numbers so voice commands match the card.
       const description = [t('hp'), t(actor.classId), mine && t(isSolo() ? 'currentHero' : 'you'), chip.title].filter(Boolean);
       const avatar = el('span', 'party-portrait'); avatar.appendChild(playerPortrait(actor.classId, 130));
+      if (away) {
+        const badge = el('span', 'party-chip-offline', t('partyOffline'));
+        badge.setAttribute('aria-hidden', 'true');
+        avatar.appendChild(badge);
+      }
       const info = el('span', 'party-chip-info');
       const label = el('span', 'party-chip-name', name), row = el('span', 'party-vitals');
       row.append(el('span', 'party-chip-health', actor.hp + '/' + actor.maxHp));

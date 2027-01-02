@@ -313,7 +313,7 @@ details[open] > summary { color: var(--amber-bright) }
 .class-notes p { margin-top: 4px; font-size: 1rem; line-height: 1.32 }
 .invite-panel {
   display: flex; justify-content: space-between; gap: 14px; padding-block: 12px; align-items: center;
-  border-block: 1px solid #a2845561; margin-bottom: 16px;
+  border-block: 1px solid #a2845561; margin-top: 16px;
 }
 .invite-panel > div { min-width: 0 }
 .invite-code {
@@ -454,6 +454,11 @@ details[open] > summary { color: var(--amber-bright) }
 .party-portrait {
   position: relative; clip-path: var(--corners); --bevel: 6px; height: clamp(62px,6.5vw,112px);
 }
+.party-chip-offline {
+  position: absolute; inset: auto 0 0; text-align: center; background: #0b1a25ed; color: #ffdf9a;
+  font-size: .84rem; font-weight: 600; line-height: 1.3;
+}
+.party-chip-condition + .party-portrait .party-chip-offline { inset: 0 0 auto }
 .party-chip:nth-child(2) .party-portrait { background: radial-gradient(ellipse at 50% 85%,#9c6a47,#47352a 65%,#2c2824) }
 .party-chip:nth-child(3) .party-portrait { background: radial-gradient(ellipse at 50% 85%,#958469,#344538 65%,#152b2f) }
 .party-chip-info { padding: 4px clamp(4px,.7vw,11px) 8px; width: 100% }
@@ -769,6 +774,8 @@ details[open] > summary { color: var(--amber-bright) }
   .menu-hint { margin: -2px 0 4px; font-size: .92rem }
   :lang(zh-CN) .menu-hint { font-size: .88rem; line-height: 1.42 }
   .camp-page, .milestone-page, .milestone-page.solo-ending { margin-top: max(19dvh, calc(46dvh - 68px)); margin-bottom: 16px }
+  /* Leave room for character selection and Ready on short phones. */
+  .camp-page { margin-top: clamp(1rem, 100dvh - 34rem, 46dvh - 68px) }
   .camp-chooser h1 { margin-bottom: 14px; font-size: 1.65rem }
   .class-notes { padding-block: 12px; min-height: 85px }
   .party-and-actions { align-items: flex-end; gap: 12px }
