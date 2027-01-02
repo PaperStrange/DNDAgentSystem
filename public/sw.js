@@ -1,6 +1,6 @@
 // The game requires a live server. Only public application files may be cached:
 // never accounts, campaign snapshots, purchase status, or authenticated requests.
-const CACHE = 'lantern-road-shell-v4.1';
+const CACHE = 'lantern-road-shell-v4.2';
 const SHELL = [
   '/', '/index.html', '/campaign.html', '/rules.html', '/manifest.webmanifest',
   '/css/campaign.css', '/js/net.mjs', '/js/identity-storage.mjs',
@@ -11,7 +11,7 @@ const SHELL = [
   '/js/campaign/provinces.mjs', '/js/campaign/landmarks.mjs', '/js/campaign/travelers.mjs', '/js/campaign/goals.mjs',
   '/js/campaign/landing.mjs', '/js/campaign/landscape.mjs', '/js/campaign/moments.mjs',
   '/js/campaign/sculpt.mjs', '/js/campaign/terrain-cache.mjs', '/js/campaign/view-camera.mjs', '/js/campaign/woodcuts.mjs',
-  '/shared/reedwake.mjs',
+  '/shared/reedwake.mjs', '/js/campaign/routes.mjs',
   '/js/campaign-art.mjs', '/js/campaign-tabletop.mjs', '/shared/campaign-content.mjs', '/shared/campaign-contract.mjs', '/shared/campaign-messages.mjs',
 ];
 const HTML = new Set(['/', '/index.html', '/campaign.html', '/rules.html']);

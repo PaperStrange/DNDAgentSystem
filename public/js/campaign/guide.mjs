@@ -49,10 +49,12 @@ export function guide(kit,scene,surface,project,reachable) {
     let start=from;
     for(const [i,end] of path.entries()) {
       const dx=end.x-start.x,dz=end.y-start.y;
-      const steps=dx && dz ? 4 : 3;
+      const steps=dx && dz ? 4 : 3, last=i===path.length-1;
       for(let j=i===0?2:1;j<=steps;j++) {
-        const finish=i===path.length-1 && j===steps;
-        const t=j/steps,x=start.x+dx*t,z=start.y+dz*t,y=ground(t<.5?start:end)+.012;
+        const finish=last && j===steps;
+        // Leave a gap before the ring, even for a single orthogonal step.
+        const t=last && j===steps-1 ? 1-.42/Math.hypot(dx,dz) : j/steps;
+        const x=start.x+dx*t,z=start.y+dz*t,y=ground(t<.5?start:end)+.012;
         stamp(dark,finish?geometry('RingGeometry',.206,.318,24):shade,x,z,y);
         stamp(light,finish?geometry('RingGeometry',.23,.295,24):dot,x,z,y);
       }

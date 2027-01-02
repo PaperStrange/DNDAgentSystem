@@ -1,12 +1,14 @@
 import { Net } from '../net.mjs';
 import { archiveLegacyStorage, setStorageIdentity, accountStorageKey } from '../identity-storage.mjs';
-import { translate, localized, normalizeLocale } from './i18n.mjs';
+import { translate, localized, normalizeLocale, weaponHint } from './i18n.mjs';
 import { el, glyph, lanternSeal, button, iconButton, field } from './ui.mjs';
 import { scene, portrait } from './canvas.mjs';
 import { createSoloClient } from './solo.mjs';
 import { createViewport } from './viewport.mjs';
 import { soundtrack } from './audio.mjs';
 import { campMemories, goalGuide, readyForExit } from './goals.mjs';
+import { approachPath } from './routes.mjs';
+import { dioramaReachable } from './diorama.mjs';
 import { campaignActionPayload } from '../../shared/campaign-contract.mjs';
 import { renderCampaignEvent, campaignRuleError, RULE_LABELS } from '../../shared/campaign-messages.mjs';
 
@@ -71,7 +73,11 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
       useInspiration: false, useMagicInitiate: false, tacticalMind: false, freeMove: false, thrown: false,
       extraLightAttack: false, allocation: {}, manualAllocation: false });
   }
-  async function preview(op, payload = {}) {
+  function finishAction(followId) {
+    clearAction(); state.action = 'move';
+    if (followId) state.targetId = followId;
+  }
+  async function preview(op, payload = {}, followId) {
     if (destroyed || solo.busy || !state.soloAvailable || (op !== 'create' && !isSolo())) return;
     state.previewPending = true;
     if (op === 'create') render(); else updateStatus();
@@ -83,7 +89,7 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
         world.reset(); resetActions(); clearFeedback(); closeDialog();
       }
       if (op === 'refresh') { reconnecting = true; resetActions(); closeDialog(); }
-      if (op === 'act') { clearAction(); state.action = 'move'; }
+      if (op === 'act') finishAction(followId);
       receiveCampaign(result.view);
     } else if (result.code === 'SESSION_NOT_FOUND') {
       showHome(); notice(t('soloExpired'), true);
@@ -98,16 +104,16 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
   function restartPreview() {
     confirmDialog(t('soloReset'), t('soloResetCopy'), () => preview('reset'));
   }
-  function act(action) {
+  function act(action, followId) {
     if (!campaign() || state.previewPending) return;
     try {
       const payload = campaignActionPayload(campaign().id, action);
       if (isSolo()) {
         if (state.errorCode === 'SOLO_OFFLINE') return notice(t('soloOffline'), true);
-        return preview('act', { action: payload.action, memberId: state.view.me.id });
+        return preview('act', { action: payload.action, memberId: state.view.me.id }, followId);
       }
       state.error = ''; state.errorCode = '';
-      if (send('campaign:act', payload)) { clearAction(); state.action = 'move'; }
+      if (send('campaign:act', payload)) finishAction(followId);
     } catch { notice(t('failed'), true); }
   }
   function requireAccount(intent) {
@@ -522,8 +528,12 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
     panel.appendChild(entries); return panel;
   }
   function targetLabel(target) { return local(target.name || target.title || target.text) || t('target'); }
+  function targetDistance(target) {
+    const from = game()?.me?.position, to = target?.position;
+    return from && to ? Math.max(Math.abs(from.x - to.x), Math.abs(from.y - to.y)) * 5 : null;
+  }
   function targetDetail(target) {
-    const position = game()?.me?.position; const distance = position && target.position ? Math.max(Math.abs(position.x - target.position.x), Math.abs(position.y - target.position.y)) * 5 : null;
+    const distance = targetDistance(target);
     const pieces = [targetLabel(target), target.hp == null ? '' : `${target.hp}/${target.maxHp} ${t('hp')}`, distance == null ? '' : t('ft', { value: distance }), ...(target.conditions || []).map(condition => t(condition))];
     return pieces.filter(Boolean).join(' · ');
   }
@@ -577,14 +587,21 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
     }
     act(action);
   }
-  function tileAction(point) {
+  function tileAction(point, input) {
     if (state.previewPending || !game()) return;
     state.tile = point;
     if (game().reaction?.type === 'free-movement' && game().reaction.memberId === state.view.me.id) return act({ type: 'move', x: point.x, y: point.y, freeMove: true });
     if (game().reaction) return;
     if (state.action === 'move') {
       const me = ownActor();
-      const landmark = targetsFor('interact').find(target => target.position?.x === point.x && target.position?.y === point.y);
+      const landmark = targetsFor('interact').find(target => input?.entityId ? target.id === input.entityId :
+        target.position?.x === point.x && target.position?.y === point.y);
+      if (input?.pointer && game().phase === 'exploration' && landmark) {
+        // A pointer hits a raised figure, not the ground beneath it. Keyboard
+        // movement keeps exact cell selection for deliberate positioning.
+        if (adjacent(landmark) && landmark.choices?.length) return interactionDialog(landmark);
+        return showTarget(landmark);
+      }
       if (landmark && me?.position.x === point.x && me.position.y === point.y) return interactionDialog(landmark);
       return act({ type: 'move', x: point.x, y: point.y, ...(state.freeMove && game()?.me?.turn?.freeMoveFeet > 0 ? { freeMove: true } : {}) });
     }
@@ -655,6 +672,12 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
   }
   function actionDock() {
     const dock = el('section', 'action-dock'); dock.setAttribute('aria-label', t('yourTurn'));
+    function clearAttackError() {
+      // Keep transport, refresh and turn errors visible while editing a shot.
+      if (!['target-out-of-range', 'NO_SIGHT', 'INVALID_TARGET', 'ammunition-empty', 'weapon-unavailable', 'weapon-dropped', 'light-attack-unavailable'].includes(state.errorCode)) return;
+      state.error = ''; state.errorCode = '';
+      dock.querySelector('.action-error')?.remove();
+    }
     dock.setAttribute('aria-busy', String(state.pending));
     const current = game(); const turnActor = current.actors?.find(actor => actor.id === current.turn?.actorId);
     const mine = current.phase !== 'combat' || current.turn?.memberId === state.view.me.id;
@@ -734,15 +757,30 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
         }
         if (state.featureId === 'divine-spark' && state.featureMode === 'damage') choices.appendChild(field(t('damageType'), { name: 'feature-damage', value: state.damageType, options: ['radiant','necrotic'].map(id => [id, t(id)]), onChange: value => { state.damageType = value; } }).wrap);
       }
+      const targets = targetsFor();
       if (state.action === 'attack' && current.actionCatalog?.weapons?.length) {
         const weapons = current.actionCatalog.weapons;
-        if (!weapons.some(weapon => weapon.id === state.weaponId)) state.weaponId = weapons[0].id;
-        choices.appendChild(field(t('weapon'), { name: 'action-weapon', value: state.weaponId, options: weapons.map(weapon => [weapon.id, local(weapon.label || weapon.name)]), onChange: value => { state.weaponId = value; state.thrown = false; state.extraLightAttack = false; render(); } }).wrap);
+        function selectWeapon(id) {
+          state.weaponId = id; state.thrown = false; state.extraLightAttack = false;
+        }
+        if (!weapons.some(weapon => weapon.id === state.weaponId)) selectWeapon(weapons[0].id);
+        choices.appendChild(field(t('weapon'), { name: 'action-weapon', value: state.weaponId, options: weapons.map(weapon => [weapon.id, local(weapon.label || weapon.name)]), onChange: value => { selectWeapon(value); clearAttackError(); render(); } }).wrap);
         const weapon = weapons.find(item => item.id === state.weaponId);
+        const hint = el('p', 'range-hint');
+        hint.setAttribute('role', 'status');
+        function updateWeaponHint() {
+          const distance = targetDistance(targets.find(target => target.id === state.targetId));
+          const guidance = weaponHint(state.locale, weapon, state.thrown, distance);
+          hint.textContent = guidance?.summary || '';
+          if (guidance?.warning) hint.appendChild(el('strong', 'weapon-warning', guidance.warning));
+        }
         const checks = [['useInspiration', t('useInspiration'), current.me?.heroicInspiration], ['thrown', t('throwWeapon'), weapon?.thrown || ['javelin','dagger'].includes(state.weaponId)], ['extraLightAttack', t('extraLightAttack'), weapon?.light]];
-        for (const [key, label, visible] of checks) if (visible) { const wrap = el('label', 'choice-check'); const input = el('input'); input.type = 'checkbox'; input.checked = state[key]; input.addEventListener('change', () => { state[key] = input.checked; }); wrap.append(input, el('span', '', label)); choices.appendChild(wrap); }
+        for (const [key, label, visible] of checks) if (visible) {
+          choices.appendChild(checkbox(label, key, () => { clearAttackError(); updateWeaponHint(); }));
+        }
+        updateWeaponHint();
+        choices.appendChild(hint);
       }
-      const targets = targetsFor();
       const maxTargets = state.action === 'cast' && Number(state.slotLevel) > definition?.level ? definition?.maxUpcastTargets ?? definition?.maxTargets ?? 1 : definition?.maxTargets ?? (state.action === 'feature' && state.featureId === 'preserve-life' ? 5 : 1);
       if (maxTargets > 1) {
         const group = el('fieldset', 'multi-targets'); group.appendChild(el('legend', '', t('targetsMax', { count: maxTargets })));
@@ -754,14 +792,14 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
       } else if (maxTargets !== 0) {
         if (definition?.target === 'self') state.targetId = targets[0]?.id || '';
         const target = field(t('target'), { name: 'action-target', value: state.targetId, options: [['', t('chooseTarget')], ...targets.map(item => [item.id, targetDetail(item)])], onChange: value => {
+          if (state.action === 'attack') clearAttackError();
           state.targetId = value;
           const position = targets.find(item => item.id === value)?.position;
           state.tile = position || null;
           render(); if (position) world.center(position);
         } }); choices.appendChild(target.wrap);
       }
-      const weapon = current.actionCatalog?.weapons?.find(item => item.id === state.weaponId);
-      const range = state.action === 'attack' ? state.thrown || weapon?.ranged ? weapon?.rangeFeet : weapon?.reachFeet : definition?.rangeFeet || (['interact', 'help', 'potion'].includes(state.action) ? 5 : null);
+      const range = definition?.rangeFeet || (['interact', 'help', 'potion'].includes(state.action) ? 5 : null);
       if (range) choices.appendChild(el('p', 'range-hint', t('rangeHint', { range })));
       choices.appendChild(button(t('useAction'), () => { const target = maxTargets === 0 ? ownActor() : targets.find(item => item.id === (state.targetIds[0] || state.targetId)); if (target) selectedAction(target); else notice(t('chooseTarget')); }, { className: 'small', disabled: definition?.available === false, key: 'use-target-action' })); dock.appendChild(choices);
     }
@@ -789,8 +827,11 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
     }
     return dock;
   }
-  function checkbox(label, key) {
-    const wrap = el('label', 'choice-check'); const input = el('input'); input.type = 'checkbox'; input.checked = !!state[key]; input.dataset.focus = 'option-' + key; input.addEventListener('change', () => { state[key] = input.checked; }); wrap.append(input, el('span', '', label)); return wrap;
+  function checkbox(label, key, onChange) {
+    const wrap = el('label', 'choice-check');
+    const input = el('input'); input.type = 'checkbox'; input.checked = !!state[key]; input.dataset.focus = 'option-' + key;
+    input.addEventListener('change', () => { state[key] = input.checked; onChange?.(); });
+    wrap.append(input, el('span', '', label)); return wrap;
   }
   function reactionBanner() {
     const reaction = game()?.reaction; if (!reaction) return null;
@@ -987,6 +1028,7 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
     return party;
   }
   function actionRibbon(current) {
+    state.approachPath = [];
     const me = current.me;
     if (current.phase === 'combat') {
       if (current.turn?.memberId === me?.memberId && me?.turn) return el('div', 'action-instruction budget', t('actionBudget', {
@@ -995,13 +1037,22 @@ export function mountCampaignApp(root, net = new Net(), offline = null) {
       return null;
     }
     if (state.targetPanel || state.moreActions) return null;
-    const next = nearbyTarget();
+    const focused = state.action === 'move' && targetsFor('interact').find(item => item.id === state.targetId);
+    if (focused && !adjacent(focused)) {
+      state.approachPath = approachPath(current, focused, dioramaReachable(current, ownActor()));
+      const stop = state.approachPath.at(-1);
+      if (stop) return button(t('walkToward', { name: targetLabel(focused) }), () => {
+        if (state.pending || state.previewPending) return;
+        act({ type: 'move', x: stop.x, y: stop.y }, focused.id);
+      }, { icon: 'move', className: 'action-instruction nearby-action', key: 'approach-target' });
+    }
+    const next = focused && adjacent(focused) ? focused : nearbyTarget();
     if (next) return button(t('interact') + ' · ' + targetLabel(next), () => interactionDialog(next), { icon: 'voice', className: 'action-instruction nearby-action', key: 'nearby-target' });
     const { next: step } = goalGuide(current);
     const opening = current.episode.index === 0 && !current.chronicle.some(item => item.key === 'rules.move' || item.key === 'story.choice');
     const departure = ['ferryHere', 'orchardExit', 'clockExit', 'vigilExit'][current.episode.index];
     const done = readyForExit(current);
-    const goal = done ? t(departure || 'nextChapterHint') : opening ? t('firstLight') : step?.hint ? t(step.hint) : local(step?.objective.title) || t('objectivesShort');
+    const goal = done ? t(departure || 'nextChapterHint') : opening ? t('firstStop') : step?.hint ? t(step.hint) : local(step?.objective.title) || t('objectivesShort');
     const target = done ? exitTarget() : step?.target;
     const hint = button(goal, () => target ? showTarget(target) : objectivesDialog(), { icon: 'pennant', className: 'action-instruction', key: 'track-goal' });
     if (target) hint.dataset.targetId = target.id;

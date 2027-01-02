@@ -1,5 +1,6 @@
 export const MESSAGES = {
   en: {
+    walkToward: 'Walk toward {name}', firstStop: 'Find the brazier to light the ferry lamp.',
     presentationTitle: 'Settings', visualStyle: 'World style', dioramaStyle: '3D at dusk', pixelStyle: 'Pixel fantasy', tabletopStyle: 'Illustrated tabletop', visualStyleHint: 'Change the view on this device at any time. Your party keeps playing.',
     music: 'Music', effects: 'World sounds', mute: 'Mute sound', unmute: 'Enable sound', sound: 'Sound',
     rotateLeft: 'Rotate left (Q)', rotateRight: 'Rotate right (E)', overview: 'View the whole map', cameraHelp: 'Drag to pan. Use the wheel or pinch to zoom. Rotate with Q, E, or Shift and drag. Tap the compass to find your hero.',
@@ -60,6 +61,7 @@ export const MESSAGES = {
     guideTitle: 'A few things for the road.', guideIntro: 'You do not need to prepare a story or recruit a dungeon master. The game keeps the rules; your company makes the decisions.', guide1Title: 'Gather your company', guide1Copy: 'Create an account, light a campfire, and share its invitation with one to four friends. Choose Fighter, Rogue, or Cleric.', guide2Title: 'Take your turn', guide2Copy: 'Move on the map, choose an action, and pick a target. In combat, initiative decides the order. End your turn when you are done.', guide3Title: 'Mind your resources', guide3Copy: 'A turn has limited movement, an action, and a bonus action. Reactions happen when prompted. Spell slots and Hit Dice need rest to recover.', guide4Title: 'Carry the story forward', guide4Copy: 'Your adventure saves after accepted actions. Reconnect to continue. At chapter campfires, confirm milestone growth together.', supportedRules: 'A supported subset of SRD 5.2.1. Only implemented choices are offered.', rulesLink: 'Rules & attribution', originalContent: 'An original adventure · SRD 5.2.1 mechanics', legacy: 'Legacy prototype', privacy: 'Private parties. Shared stories.', failed: 'That action could not be completed.', genericWait: 'Please wait for the current action to finish.', serverTitle: 'Find your campfire server', serverAddress: 'Server address', serverConnect: 'Connect', serverHint: 'Enter the address of your game server.', purchasePrice: '$14.99',
   },
   'zh-CN': {
+    walkToward: '走向{name}', firstStop: '找到火盆，为渡灯取火。',
     presentationTitle: '游戏设置', visualStyle: '画面风格', dioramaStyle: '暮色立体世界', pixelStyle: '像素奇幻', tabletopStyle: '插画桌面冒险', visualStyleHint: '在本设备上随时切换画面，不影响同行伙伴。',
     music: '音乐', effects: '环境与音效', mute: '静音', unmute: '开启声音', sound: '声音',
     rotateLeft: '向左旋转（Q）', rotateRight: '向右旋转（E）', overview: '查看全图', cameraHelp: '拖动平移，滚轮或双指缩放。按 Q、E 或按住 Shift 拖动旋转。点按罗盘回到角色身旁。',

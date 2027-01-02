@@ -97,9 +97,10 @@ export function createViewport({ state, t, onTile, onFallback }) {
       stage, roster, memberId, restoring, presetId: roster?.find(member => member.id === memberId)?.presetId,
       visualStyle: style, locale: state.locale, t, version: view?.campaign?.version || 0,
       action: state.action, selection: state.tile || game?.me?.position, targetId: state.targetId,
+      approachPath: playing ? state.approachPath : [],
       zoom: state.zoom, overview: state.overview, scroll: state.mapScroll,
       onScroll: value => { state.mapScroll = value; }, onCamera,
-      onTile: point => { if (stage === 'play') onTile(point); }, onSelection,
+      onTile: (point, input) => { if (stage === 'play') onTile(point, input); }, onSelection,
     };
     restoring = false;
     const nextKey = style === 'diorama' ? style : playing ? [style, chapter, state.zoom, game.map.rows.join('')].join('|') : style + '|camp';

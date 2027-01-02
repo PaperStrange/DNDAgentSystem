@@ -26,3 +26,20 @@ export function paths(view, actor) {
   }
   return [...result.values()].filter(point => !point.occupied);
 }
+
+// Suggest one move at a time. Never park inside the scenery, an NPC or
+// another hero, even if the story object's underlying cell is walkable.
+export function approachPath(game, target, reachable) {
+  if (game.phase !== 'exploration' || game.reaction || !target?.position || !reachable.size) return [];
+  const hero = game.actors.find(actor => actor.id === game.me.id);
+  const distance = p => Math.max(Math.abs(p.x - target.position.x), Math.abs(p.y - target.position.y));
+  if (!hero?.position || distance(hero.position) <= 1) return [];
+  const avoid = new Set([...game.npcs, ...game.interactables].map(site => key(site.position)));
+  const stops = paths(game, hero).filter(({ point }) => distance(point) === 1 && !avoid.has(key(point)));
+  stops.sort((a, b) => a.cost - b.cost);
+  for (const stop of stops) {
+    const index = stop.path.findLastIndex(p => reachable.has(key(p)) && !avoid.has(key(p)));
+    if (index >= 0) return stop.path.slice(0, index + 1);
+  }
+  return [];
+}

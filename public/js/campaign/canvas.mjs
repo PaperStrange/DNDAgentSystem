@@ -128,7 +128,7 @@ export function tacticalMap(game, options) {
   canvas.addEventListener('pointerdown', event => { pointer = { x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop }; dragged = false; });
   canvas.addEventListener('pointermove', event => { if (!pointer || !event.buttons) return; const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y; if (Math.abs(dx) + Math.abs(dy) > 8) { dragged = true; if (event.pointerType === 'mouse') { viewport.scrollLeft = pointer.left - dx; viewport.scrollTop = pointer.top - dy; } } });
   canvas.addEventListener('pointerup', () => { pointer = null; }); canvas.addEventListener('pointercancel', () => { pointer = null; dragged = true; });
-  canvas.addEventListener('click', event => { if (dragged) return; const point = position(event); choose(point); if (point.x >= 0 && point.y >= 0 && point.x < width && point.y < height) onTile(point); });
+  canvas.addEventListener('click', event => { if (dragged) return; const point = position(event); choose(point); if (point.x >= 0 && point.y >= 0 && point.x < width && point.y < height) onTile(point, { pointer: true }); });
   canvas.addEventListener('keydown', event => {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const delta = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key];
